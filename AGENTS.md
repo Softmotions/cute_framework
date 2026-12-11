@@ -157,7 +157,20 @@ Autark specifics worth knowing:
 - Samples are a macro list: `call { SAMPLE_C <name> <file.c> }` / `call { SAMPLE_CXX ... }` (C samples link with the C++ driver because the framework carries the C++ runtime), and `call { SAMPLE_DATA <dir> }` copies a data directory into the cache root unconditionally, like the CMake PRE_BUILD copies.
 - `crashme` (samples/Autark) is the child process of `test/test_crash.cpp` and must stay in the cache root next to `tests`. It is linked to `CC{crashme}` and then copied + `cute-sym --embed`-ed to `C{crashme}` so the link product stays stable.
 - `test/Autark` stages the three C suites under `CC{c}` and compiles them with `-g`; the tests binary gets `tests.sym` beside it (the `cf_symbols(tests FILE)` equivalent).
-- `.autark/` holds the upstream check scripts (`system.sh`, `fetch_resource.sh`, ...). Do not modify them unless a verified bug requires it.
+- `.autark/` holds the upstream check scripts (`system.sh`, `fetch_resource.sh`, ...) next to this
+  project's own: `sdl3_system.sh` (the `CF_USE_SYSTEM_SDL` probe), `wgpu_native.sh` (validates a
+  wgpu-native release) and `sample_data.sh` (mirrors the sample assets into the cache). Do not modify the
+  upstream ones unless a verified bug requires it.
+- Autark shell lines are whitespace tokenised: a `^{}` join must be followed by a space before a
+  semicolon (`^{X /}; fi` is a syntax error, `^{X /} ; fi` is not), a multi-line
+  `shell { }` body joins without separators (write one line, or start every continuation with
+  `&&`), and parentheses around `^{}` or macro arguments do not parse.
+- `run` rules track only their products, never consumed plain files, so file mirroring cannot be
+  a tracked rule: `.autark/sample_data.sh` is a `check` that registers every file with
+  `autark dep` and copies only what differs. Checks are cached, so a build with nothing to do runs
+  no command at all. Source globs of fetched trees (`deps/box2d.autark`, `deps/box3d.autark`) use
+  `@@{ autark glob ... }` for the same reason; a hand added file in a fetched tree needs a clean
+  build to be picked up.
 - Web: SDL3 comes from Emscripten's `-sUSE_SDL=3` port (nothing is fetched), PhysicsFS builds through `emcmake`, samples link to `<name>.html` with `--preload-file` for their data, and the tools/tests are not built.
 - The web target is static only: Emscripten has no link-time shared libraries (a shared wasm module is a side module loaded with `dlopen`), so `CF_FRAMEWORK_STATIC=0` stops the configure with an explanatory error.
 - Android: SDL3 builds as a shared `libSDL3.so` (SDL's Java activity loads it by name) and `samples/android/Autark` builds `libmain.so` into `<cache>/android-libs/<abi>/` for the Gradle project in `samples/android` (no `externalNativeBuild`, the APK packages the Autark-built libraries). Android app sources must define `CF_MAIN` so `SDL_main` is exported and link with `-static-libstdc++`. With `-DCF_FRAMEWORK_STATIC=0` the framework is a shared `libcute.so` (SONAME recorded, so `libmain.so` just needs it) that the demo stages beside `libSDL3.so`; such a build needs its own cache and is packaged with `./gradlew assembleDebug -PandroidCache=android-<abi>-shared`.

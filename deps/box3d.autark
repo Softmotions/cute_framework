@@ -9,7 +9,7 @@ check {
 }
 
 set { BOX3D_INCLUDES -I ^{${BOX3D_SRC} /include} -I ^{${BOX3D_SRC} /src} }
-set { BOX3D_SRCS ..@{ autark -C ${BOX3D_SRC} glob ^{${BOX3D_SRC} /src/*.c} } }
+set { BOX3D_SRCS ..@@{ autark -C ${BOX3D_SRC} glob ^{${BOX3D_SRC} /src/*.c} } }
 
 set {
   BOX3D_EXTRA_FLAGS

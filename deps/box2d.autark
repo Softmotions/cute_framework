@@ -11,7 +11,7 @@ check {
 }
 
 set { BOX2D_INCLUDES -I ^{${BOX2D_SRC} /include} -I ^{${BOX2D_SRC} /src} }
-set { BOX2D_SRCS ..@{ autark -C ${BOX2D_SRC} glob ^{${BOX2D_SRC} /src/*.c} } }
+set { BOX2D_SRCS ..@@{ autark -C ${BOX2D_SRC} glob ^{${BOX2D_SRC} /src/*.c} } }
 
 set {
   BOX2D_EXTRA_FLAGS

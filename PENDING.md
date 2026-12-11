@@ -21,10 +21,8 @@
   with an emsdk in a temp dir, so the sudo path itself is untested.
 - Install rules install the cute library and the tools only; public headers and a pkg-config file
   are not installed (the CMake install installs the target only as well).
-- Sample data directories are copied by an unconditional rule (mirroring the CMake PRE_BUILD
-  copy_directory step); per-file change tracking inside a data directory is not modelled.
-- `samples/basic_ecs.cpp` is in neither sample list, and cannot be: it is stale against the ECS
-  API (`CF_ComponentList` and the old `CF_GET_COMPONENTS` form are gone), so it does not compile.
-  Listing it needs the sample rewritten against the current `cf_ecs` API first.
-- `CF_FRAMEWORK_APPLE_FRAMEWORK` (Apple framework output) is not implemented in Autark.
+- Source lists of fetched trees are cached (`@@{ autark glob ... }` in `deps/box2d.autark` and
+  `deps/box3d.autark`) so a no-op build stays silent; a file added by hand inside a fetched tree is
+  only picked up by a clean build. Only the fetch or the pin (the script itself) invalidates the cache.
+
 

@@ -9,6 +9,16 @@
 
 set { CF_SAMPLE_OUT_DIR ${AUTARK_CACHE_DIR} }
 
+# The sample assets -- every <name>_data directory plus the app icon, or the page assets
+# in samples/emscripten for the web build -- are mirrored into the cache by a check. It
+# registers every file it reads as a dependency, so nothing is rescanned, compared or
+# copied by a build with nothing to do.
+set { CF_SAMPLE_DATA_WEB 0 }
+if { defined { SYSTEM_EMSCRIPTEN}
+  set { CF_SAMPLE_DATA_WEB 1 }
+}
+check { sample_data.sh { S{samples} S{assets} ${CF_SAMPLE_OUT_DIR} ${CF_SAMPLE_DATA_WEB} } }
+
 #--------------------------------------------------------------------------------------------------
 # Build rules. Samples are plain C or C++ programs linked against the cute
 # library; the source file is given relative to this directory. C samples are
@@ -97,10 +107,6 @@ macro {
       consumes { ${CC_OBJS} }
       produces { ^{${CF_SAMPLE_OUT_DIR} / &{1}} }
     }
-    run {
-      always
-      shell { cp -a ^{${CF_SAMPLES_DIR} / &{3}} ^{${CF_SAMPLE_OUT_DIR} /} }
-    }
   }
 }
 
@@ -130,10 +136,6 @@ macro {
       exec { ${CXX} -o ^{${CF_SAMPLE_OUT_DIR} / &{1}} ${CXX_OBJS} ${CF_APP_LIBS} }
       consumes { ${CXX_OBJS} }
       produces { ^{${CF_SAMPLE_OUT_DIR} / &{1}} }
-    }
-    run {
-      always
-      shell { cp -a ^{${CF_SAMPLES_DIR} / &{3}} ^{${CF_SAMPLE_OUT_DIR} /} }
     }
   }
 }
@@ -284,22 +286,6 @@ if { !defined { SYSTEM_EMSCRIPTEN}
     produces { ${CRASHME_BIN} }
   }
 
-  # app_icon.png is loaded by the scratch sample.
-  run {
-    always
-    shell { cp -f S{assets/CF_Logo_Pixel.png} ^{${CF_SAMPLE_OUT_DIR} / app_icon.png} }
-  }
-}
-
-# The web shell page loads its assets (css, js, logo) from ./emscripten/ next to
-# the .html, the same layout the CMake build copies them into.
-set { CF_WEB_SHELL_DIR ^{${CF_SAMPLE_OUT_DIR} /emscripten} }
-
-if { defined { SYSTEM_EMSCRIPTEN}
-  run {
-    always
-    shell { mkdir -p ${CF_WEB_SHELL_DIR} && cp -a ^{S{samples/emscripten} / .} ${CF_WEB_SHELL_DIR} }
-  }
 }
 
 # Web + CF_WEBGPU: the backend smoke page from the CMake build (tools/web_smoke.c). It
