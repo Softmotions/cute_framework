@@ -1,0 +1,51 @@
+# Box3D v0.1.0 -- 3D physics. Same treatment as Box2D above.
+
+option { CF_BOX3D_URL   Box3D source archive URL (default: pinned v0.1.0 release) }
+
+set { CF_BOX3D_URL ${CF_BOX3D_URL https://github.com/erincatto/box3d/archive/refs/tags/v0.1.0.tar.gz} }
+
+check {
+  fetch_resource.sh { fetch-url { ${CF_BOX3D_URL} } C{extern/box3d} BOX3D_SRC }
+}
+
+set { BOX3D_INCLUDES -I ^{${BOX3D_SRC} /include} -I ^{${BOX3D_SRC} /src} }
+set { BOX3D_SRCS ..@{ autark -C ${BOX3D_SRC} glob ^{${BOX3D_SRC} /src/*.c} } }
+
+set {
+  BOX3D_EXTRA_FLAGS
+  if { defined { SYSTEM_EMSCRIPTEN}
+    -msimd128
+    -msse2
+  }
+}
+
+cc {
+  ${BOX3D_SRCS}
+  set { _
+    -std=gnu17
+    -O2
+    -fPIC
+    ${BOX3D_INCLUDES}
+    ${BOX3D_EXTRA_FLAGS}
+    if { !defined { CF_FRAMEWORK_STATIC }
+      -Dbox3d_EXPORTS
+    }
+  }
+  ${CC}
+  objects { BOX3D_OBJS }
+}
+
+run {
+  exec { ${AR} rcs C{lib/libcute-box3d.a} ${BOX3D_OBJS} }
+  consumes { ${BOX3D_OBJS} }
+  produces { C{lib/libcute-box3d.a} }
+}
+
+set { parent { CUTE_BOX3D_LIB } C{lib/libcute-box3d.a} }
+
+set {
+  parent { CF_DEPS_CFLAGS }
+  ..${CF_DEPS_CFLAGS}
+  ${BOX3D_INCLUDES}
+}
+

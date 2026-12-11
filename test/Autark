@@ -1,0 +1,138 @@
+# Cute Framework unit tests (pico_unit). The suites are GPU/display heavy, so the
+# executable is built by default and only run when CF_RUN_TESTS is set:
+#
+#   ./build.sh -DCF_RUN_TESTS=1
+#   ./autark-cache/tests test_draw3d test_mrt     # run selected suites
+#
+# crashme is built by samples/Autark next to the test executable; test_crash.cpp
+# drives it as a child process and test_sym.cpp reads this binary's debug info,
+# so both need debug info and a symbol table beside the executable (the CMake
+# build does the same through cf_symbols(tests FILE)).
+
+set { TESTS_BIN ^{${AUTARK_CACHE_DIR} /tests} }
+
+set {
+  TESTS_C_SOURCES
+  S{test/test_math.c}
+  S{test/test_math3d.c}
+  S{test/test_ckit.c}
+}
+
+set {
+  TESTS_CXX_SOURCES
+  main.cpp
+  test_alloc.cpp
+  test_arith.cpp
+  test_app.cpp
+  test_array.cpp
+  test_aseprite.cpp
+  test_video.cpp
+  test_audio.cpp
+  test_base64.cpp
+  test_color.cpp
+  test_coroutine.cpp
+  test_doubly_list.cpp
+  test_hashtable.cpp
+  test_path.cpp
+  test_custom_sprite.cpp
+  test_sprite.cpp
+  test_string.cpp
+  test_json.cpp
+  test_markups.cpp
+  test_matrix_constructors.cpp
+  test_draw_tiled.cpp
+  test_draw_z.cpp
+  test_atlas_uvs.cpp
+  test_graphics_3d.cpp
+  test_shader_reload.cpp
+  test_shader_directory.cpp
+  test_canvas_clear.cpp
+  test_gpu_submit.cpp
+  test_compute.cpp
+  test_mrt.cpp
+  test_texture_types.cpp
+  test_shadow_sampling.cpp
+  test_canvas_copy_depth.cpp
+  test_instancing.cpp
+  test_buffer_updates.cpp
+  test_draw3d.cpp
+  test_uniform_arrays.cpp
+  test_gles.cpp
+  test_math.cpp
+  test_math3d.cpp
+  test_physics.cpp
+  test_networking.cpp
+  test_model.cpp
+  test_jpg.cpp
+  test_dds.cpp
+  test_sym.cpp
+  test_crash.cpp
+  test_app_shared.cpp
+  test_imgui.cpp
+  test_device_loss.cpp
+}
+
+set {
+  TESTS_DEFINES
+  -D_CRT_SECURE_NO_WARNINGS
+  if { ${CF_CUTE_SYM}
+    -DCF_TEST_HAVE_SYMBOLS
+  }
+  if { ${CF_FRAMEWORK_BUILD_SAMPLES}
+    -DCF_TEST_HAVE_CRASHME
+  }
+}
+
+# The three C suites share a base name with a C++ suite (test_math.c vs
+# test_math.cpp, test_math3d.c vs test_math3d.cpp) and Autark derives one object
+# path per source file, so the C copies are staged under CC{c} first.
+set { TESTS_C_COPY_DIR CC{c} }
+set {
+  TESTS_C_COPIES
+  ^{${TESTS_C_COPY_DIR} /test_math.c}
+  ^{${TESTS_C_COPY_DIR} /test_math3d.c}
+  ^{${TESTS_C_COPY_DIR} /test_ckit.c}
+}
+
+run {
+  shell { mkdir -p ${TESTS_C_COPY_DIR} && cp -f ${TESTS_C_SOURCES} ${TESTS_C_COPY_DIR} }
+  consumes { ${TESTS_C_SOURCES} }
+  produces { ${TESTS_C_COPIES} }
+}
+
+cc {
+  ${TESTS_C_COPIES}
+  set { _ ${CFLAGS} -g -I S{src} -I S{test} ${TESTS_DEFINES} }
+  ${CC}
+  objects { TESTS_C_OBJS }
+}
+
+cxx {
+  ${TESTS_CXX_SOURCES}
+  set { _ ${CXXFLAGS} -g -I S{src} -I S{test} ${TESTS_DEFINES} }
+  ${CXX}
+  objects { TESTS_CXX_OBJS }
+}
+
+run {
+  exec { ${CXX} -o ${TESTS_BIN} ${TESTS_C_OBJS} ${TESTS_CXX_OBJS} ${CF_APP_LIBS} }
+  consumes { ${TESTS_C_OBJS} ${TESTS_CXX_OBJS} }
+  produces { ${TESTS_BIN} }
+}
+
+if { ${CF_CUTE_SYM}
+  run {
+    exec { C{cute-sym} ${TESTS_BIN} -o ^{${TESTS_BIN} .sym} }
+    consumes { C{cute-sym} ${TESTS_BIN} }
+    produces { ^{${TESTS_BIN} .sym} }
+  }
+}
+
+if { ${CF_RUN_TESTS}
+  run {
+    always
+    exec { ${TESTS_BIN} }
+    consumes { ${TESTS_BIN} }
+  }
+}
+

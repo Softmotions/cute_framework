@@ -1,0 +1,26 @@
+# Emscripten (web) toolchain.
+#
+# Requires an activated emsdk environment (emcc/em++ on PATH):
+#
+#   source /opt/emsdk/emsdk_env.sh        # or wherever install-emsdk.sh put it
+#   ./build.sh --toolchain=toolchains/emscripten -H autark-cache/web
+#
+# SDL3 comes from Emscripten's own port (-sUSE_SDL=3), so nothing is downloaded
+# for it; PhysicsFS is built with emcmake.
+
+toolchain {
+  id       { emscripten }
+  system   { emscripten }
+  arch     { wasm32 }
+  arch-alt { wasm }
+  bits     { 32 }
+  endian   { little }
+
+  cc  { ${EMCC emcc} }
+  cxx { ${EMXX em++} }
+  ar  { ${EMAR emar} }
+
+  host-cc  { cc }
+  host-cxx { c++ }
+}
+

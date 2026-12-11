@@ -1,0 +1,64 @@
+# Command line tools for the web target.
+#
+# Cross builds normally produce no tools (they cannot run on the host), but a web
+# project still has to compile shaders offline: CF's runtime compiler ships inside
+# the library, yet cute-shaderc is a standalone tool. Built with -sNODERAWFS it is a
+# node program with real filesystem access, so the same command line works:
+#
+#     node autark-cache/web/cute-shaderc.js --help
+#     node autark-cache/web/cute-shaderc.js -oheader=shader.h -varname=shader shader.glsl
+#
+# Every other tool stays a native tool (see tools/Autark).
+
+if { ${CF_CUTE_SHADERC}
+  # The tool must not link the cute library (cute_shader_ckit.cpp and
+  # cute_shader_assert.cpp supply ckit and the CF_ASSERT handler for exactly that
+  # case), yet src/Autark already compiles tools/cute_shader.cpp into the library.
+  # Autark derives one object path per source file, so the tool compiles its own
+  # copies staged under CC{shaderc}.
+  set { SHADERC_DIR CC{shaderc} }
+  set {
+    SHADERC_SOURCES
+    S{tools/cute_shaderc.cpp}
+    S{tools/cute_shader.cpp}
+    S{tools/cute_shader_ckit.cpp}
+    S{tools/cute_shader_assert.cpp}
+    S{src/cute_alloc.cpp}
+  }
+  set {
+    SHADERC_COPIES
+    ^{${SHADERC_DIR} /cute_shaderc.cpp}
+    ^{${SHADERC_DIR} /cute_shader.cpp}
+    ^{${SHADERC_DIR} /cute_shader_ckit.cpp}
+    ^{${SHADERC_DIR} /cute_shader_assert.cpp}
+    ^{${SHADERC_DIR} /cute_alloc.cpp}
+  }
+  run {
+    shell { mkdir -p ${SHADERC_DIR} && cp -f ${SHADERC_SOURCES} ${SHADERC_DIR} }
+    consumes { ${SHADERC_SOURCES} }
+    produces { ${SHADERC_COPIES} }
+  }
+  cxx {
+    ${SHADERC_COPIES}
+    set { _ ${CXXFLAGS} -I S{include} -I S{src} -I S{tools} }
+    ${CXX}
+    objects { CUTE_SHADERC_OBJS }
+  }
+  # NODERAWFS maps stdio straight onto the node filesystem, and the generated .js
+  # runs the tool under node, finding its .wasm beside itself.
+  set {
+    SHADERC_NODE_FLAGS
+    -O2
+    -sNODERAWFS=1
+    -sALLOW_MEMORY_GROWTH=1
+    -sEXIT_RUNTIME=1
+    -sENVIRONMENT=node
+    -sSTACK_SIZE=1048576
+  }
+  run {
+    exec { ${CXX} ${SHADERC_NODE_FLAGS} -o C{cute-shaderc.js} ${CUTE_SHADERC_OBJS} ${CF_TOOL_LDFLAGS} }
+    consumes { ${CUTE_SHADERC_OBJS} }
+    produces { C{cute-shaderc.js} C{cute-shaderc.wasm} }
+  }
+}
+

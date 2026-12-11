@@ -15,6 +15,10 @@
 
 #include <physfs.h>
 
+#if defined(__ANDROID__)
+#	include <SDL3/SDL_system.h> // SDL_GetAndroidJNIEnv / SDL_GetAndroidActivity for PHYSFS_init.
+#endif
+
 #ifdef CF_WINDOWS
 #	ifndef WIN32_LEAN_AND_MEAN
 #		define WIN32_LEAN_AND_MEAN
@@ -482,7 +486,17 @@ CF_Result cf_fs_write_string_range_to_file(const char* virtual_path, const char*
 
 CF_Result cf_fs_init(const char* argv0)
 {
+#if defined(__ANDROID__)
+	// PhysicsFS takes a PHYSFS_AndroidInit (JNIEnv + Activity context) instead of a path on
+	// Android and resolves the base directory from the APK through JNI (see physfs.h).
+	PHYSFS_AndroidInit ainit;
+	ainit.jnienv = SDL_GetAndroidJNIEnv();
+	ainit.context = SDL_GetAndroidActivity();
+	CF_UNUSED(argv0);
+	if (!PHYSFS_init((const char*)&ainit)) {
+#else
 	if (!PHYSFS_init(argv0 ? argv0 : "")) {
+#endif
 		return cf_result_error(PHYSFS_getErrorByCode(PHYSFS_getLastErrorCode()));
 	} else {
 		return cf_result_success();

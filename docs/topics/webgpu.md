@@ -13,9 +13,25 @@ Your code doesn't change between backends. Draw calls, canvases, shaders, and th
 
 ## Enabling WebGPU
 
-Turn on the `CF_WEBGPU` CMake option when configuring CF.
+Turn on the `CF_WEBGPU` option when building CF.
 
-For the web, add it to your usual Emscripten configure step (see [Web Builds with Emscripten](emscripten.md) for setting up Emscripten itself):
+With Autark (the framework's primary build) it is one flag for both targets:
+
+```sh
+# web: Emscripten's emdawnwebgpu port supplies Dawn
+source /opt/emsdk/emsdk_env.sh
+./build.sh --toolchain=toolchains/emscripten.autark -H autark-cache/web -DCF_WEBGPU=1
+
+# desktop: a pinned wgpu-native release is fetched; set CF_WGPU_NATIVE_DIR to use your own
+./build.sh -DCF_WEBGPU=1
+./build.sh -DCF_WEBGPU=1 -DCF_WGPU_NATIVE_DIR=/path/to/wgpu-native
+```
+
+The web build also emits `web_smoke.html`, the smoke page described under [Testing on Desktop](#testing-on-desktop). On desktop the wgpu-native shared library is linked with an rpath into the cache, installed next to `libcute` by `./build.sh -I`, and used by CF's own samples and tests.
+
+The CMake build below takes the same option; it stays in tree for consumers and for the platforms Autark does not cover.
+
+With CMake, add it to your usual Emscripten configure step (see [Web Builds with Emscripten](emscripten.md) for setting up Emscripten itself):
 
 ```
 emcmake cmake -S . -B build_web -G Ninja -DCMAKE_BUILD_TYPE=Release -DCF_WEBGPU=ON
@@ -24,7 +40,7 @@ cmake --build build_web
 
 There is nothing else to install. The `emdawnwebgpu` port ships with Emscripten, and CF adds `--use-port=emdawnwebgpu` to your game's compile and link flags for you.
 
-For desktop:
+For desktop with CMake:
 
 ```
 cmake -B build -DCF_WEBGPU=ON

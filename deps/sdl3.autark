@@ -1,0 +1,163 @@
+# SDL3 -- the platform abstraction layer.
+#
+# Desktop: fetched from the pinned upstream release and built as a static library
+#          by its own CMake build (SDL3 is too platform-specific to compile rule by
+#          rule). With CF_USE_SYSTEM_SDL an installed SDL3 is used instead, located
+#          through its sdl3 pkg-config module (3.4.0 or newer).
+# Android: the same sources built as a shared library with the NDK, because SDL's
+#          Java activity loads libSDL3.so before the app's own library.
+# Web:     nothing to do, Emscripten ships an SDL3 port (-sUSE_SDL=3).
+
+option { CF_SDL3_URL   SDL3 source archive URL (default: pinned 3.4.0 release) }
+option { CF_USE_SYSTEM_SDL  Use an installed SDL3 (3.4.0 or newer, found through pkg-config) instead of fetching and building the pinned release. Ignored on Android and the web }
+
+if { defined { SYSTEM_EMSCRIPTEN}
+  set {
+    parent { CF_DEPS_CFLAGS }
+    ..${CF_DEPS_CFLAGS}
+    -sUSE_SDL=3
+  }
+  set {
+    parent { CF_DEPS_LIBS }
+    ..${CF_DEPS_LIBS}
+    -sUSE_SDL=3
+  }
+} else {
+  # A packaged SDL3 has to match the platform and API level of the build, so only the
+  # native targets can use one; Android keeps building the pinned sources with the NDK.
+  set { SDL3_USE_SYSTEM 0 }
+  if { ${CF_USE_SYSTEM_SDL}
+    if { !defined { SYSTEM_ANDROID}
+      set { SDL3_USE_SYSTEM 1 }
+    } else {
+      echo { CF_USE_SYSTEM_SDL has no effect on Android: the pinned SDL3 is built with the NDK }
+    }
+  }
+
+  if { ${SDL3_USE_SYSTEM}
+    check { sdl3_system.sh }
+
+    set {
+      parent { CF_DEPS_CFLAGS }
+      ..${CF_DEPS_CFLAGS}
+      ..${SDL3_SYSTEM_CFLAGS}
+    }
+    set {
+      parent { CF_DEPS_LIBS }
+      ..${CF_DEPS_LIBS}
+      ..${SDL3_SYSTEM_LIBS}
+    }
+    if { defined { SYSTEM_LINUX}
+      set {
+        parent { CF_DEPS_LIBS }
+        ..${CF_DEPS_LIBS}
+        -lm
+        -ldl
+      }
+    }
+  } else {
+    set { CF_SDL3_URL ${CF_SDL3_URL https://github.com/libsdl-org/SDL/releases/download/release-3.4.0/SDL3-3.4.0.zip} }
+
+    check {
+      fetch_resource.sh { fetch-url { ${CF_SDL3_URL} } C{extern/sdl3} SDL3_SRC }
+    }
+
+    set { SDL3_BUILD_DIR CC{sdl3-build} }
+    set { ANDROID_TOOLCHAIN_FILE ^{${TOOLCHAIN_NDK} /build/cmake/android.toolchain.cmake} }
+
+    if { defined { SYSTEM_ANDROID}
+      set { SDL3_LIB       ^{${SDL3_BUILD_DIR} /libSDL3.so} }
+      set { SDL3_BUILD_TARGET SDL3-shared }
+    } else {
+      set { SDL3_LIB       ^{${SDL3_BUILD_DIR} /libSDL3.a} }
+      set { SDL3_BUILD_TARGET SDL3-static }
+    }
+
+    run {
+      shell {
+        cmake -S ${SDL3_SRC} -B ${SDL3_BUILD_DIR}
+        set { _
+          -DCMAKE_BUILD_TYPE=Release
+          -DSDL_TESTS=OFF
+          -DSDL_EXAMPLES=OFF
+          -DSDL_INSTALL_TESTS=OFF
+          if { defined { SYSTEM_ANDROID}
+            ^{-DCMAKE_TOOLCHAIN_FILE= ${ANDROID_TOOLCHAIN_FILE}}
+            ^{-DANDROID_ABI= ${TOOLCHAIN_ABI}}
+            ^{-DANDROID_PLATFORM=android- ${TOOLCHAIN_API}}
+            -DSDL_SHARED=ON
+            -DSDL_STATIC=OFF
+          } else {
+            -DCMAKE_POSITION_INDEPENDENT_CODE=ON
+            -DSDL_SHARED=OFF
+            -DSDL_STATIC=ON
+          }
+        }
+      }
+      consumes { ^{${SDL3_SRC} /CMakeLists.txt} }
+      produces { ^{${SDL3_BUILD_DIR} /CMakeCache.txt} }
+    }
+
+    run {
+      shell { cmake --build ${SDL3_BUILD_DIR} --target ${SDL3_BUILD_TARGET} --parallel }
+      consumes { ^{${SDL3_BUILD_DIR} /CMakeCache.txt} }
+      produces { ${SDL3_LIB} }
+    }
+
+    set {
+      parent { CF_DEPS_CFLAGS }
+      ..${CF_DEPS_CFLAGS}
+      if { !defined { SYSTEM_ANDROID}
+        -DSDL_STATIC
+      }
+      -I ^{${SDL3_SRC} /include}
+    }
+
+    set {
+      parent { CF_DEPS_LIBS }
+      ..${CF_DEPS_LIBS}
+      ${SDL3_LIB}
+    }
+
+    # Exported so the Android app scaffolding can ship libSDL3.so beside libmain.so.
+    set { parent { SDL3_LIB } ${SDL3_LIB} }
+
+    if { defined { SYSTEM_ANDROID}
+      set {
+        parent { CF_DEPS_LIBS }
+        ..${CF_DEPS_LIBS}
+        -lm
+        -ldl
+      }
+    } else {
+      if { defined { SYSTEM_LINUX}
+        set {
+          parent { CF_DEPS_LIBS }
+          ..${CF_DEPS_LIBS}
+          -lm
+          -ldl
+          -lpthread
+        }
+      }
+      if { defined { SYSTEM_DARWIN}
+        set {
+          parent { CF_DEPS_LIBS }
+          ..${CF_DEPS_LIBS}
+          -framework IOKit
+          -framework CoreFoundation
+          -framework Cocoa
+          -framework AVFoundation
+          -framework CoreVideo
+          -framework CoreMedia
+          -framework CoreGraphics
+          -framework CoreHaptics
+          -framework Metal
+          -framework QuartzCore
+          -framework ForceFeedback
+          -framework GameController
+          -framework UniformTypeIdentifiers
+        }
+      }
+    }
+    }
+}

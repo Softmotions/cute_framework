@@ -1,0 +1,69 @@
+# PhysicsFS -- the virtual file system behind cf_fs_*.
+#
+# Fetched at the commit the CMake build used and built as a static library, either
+# natively or through the active toolchain (emcmake for the web, the NDK toolchain
+# file for Android).
+
+option { CF_PHYSFS_URL   PhysicsFS source archive URL (default: pinned commit) }
+
+set { CF_PHYSFS_URL ${CF_PHYSFS_URL https://github.com/icculus/physfs/archive/9d18d36b5a5207b72f473f05e1b2834e347d8144.tar.gz} }
+
+check {
+  fetch_resource.sh { fetch-url { ${CF_PHYSFS_URL} } C{extern/physfs} PHYSFS_SRC }
+}
+
+set { PHYSFS_BUILD_DIR CC{physfs-build} }
+set { ANDROID_TOOLCHAIN_FILE ^{${TOOLCHAIN_NDK} /build/cmake/android.toolchain.cmake} }
+set { PHYSFS_LIB       ^{${PHYSFS_BUILD_DIR} /libphysfs.a} }
+
+set { PHYSFS_CMAKE cmake }
+if { defined { SYSTEM_EMSCRIPTEN}
+  set { PHYSFS_CMAKE emcmake cmake }
+}
+
+run {
+  shell {
+    ${PHYSFS_CMAKE} -S ${PHYSFS_SRC} -B ${PHYSFS_BUILD_DIR}
+    set { _
+      -DCMAKE_BUILD_TYPE=Release
+      -DPHYSFS_BUILD_SHARED=OFF
+      -DPHYSFS_BUILD_STATIC=ON
+      -DPHYSFS_BUILD_TEST=OFF
+      -DPHYSFS_BUILD_DOCS=OFF
+      -DCMAKE_POSITION_INDEPENDENT_CODE=ON
+      if { defined { SYSTEM_ANDROID}
+        ^{-DCMAKE_TOOLCHAIN_FILE= ${ANDROID_TOOLCHAIN_FILE}}
+        ^{-DANDROID_ABI= ${TOOLCHAIN_ABI}}
+        ^{-DANDROID_PLATFORM=android- ${TOOLCHAIN_API}}
+      }
+    }
+  }
+  consumes { ^{${PHYSFS_SRC} /CMakeLists.txt} }
+  produces { ^{${PHYSFS_BUILD_DIR} /CMakeCache.txt} }
+}
+
+run {
+  shell { cmake --build ${PHYSFS_BUILD_DIR} --target physfs-static --parallel }
+  consumes { ^{${PHYSFS_BUILD_DIR} /CMakeCache.txt} }
+  produces { ${PHYSFS_LIB} }
+}
+
+set {
+  parent { CF_DEPS_CFLAGS }
+  ..${CF_DEPS_CFLAGS}
+  -DPHYSFS_STATIC
+  -I ^{${PHYSFS_SRC} /src}
+}
+
+set {
+  parent { CF_DEPS_LIBS }
+  ..${CF_DEPS_LIBS}
+  ${PHYSFS_LIB}
+  # zlib support: the system library natively, Emscripten's port on the web.
+  if { defined { SYSTEM_EMSCRIPTEN}
+    -sUSE_ZLIB=1
+  } else {
+    -lz
+  }
+}
+

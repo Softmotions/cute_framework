@@ -1,0 +1,54 @@
+# AWS s2n-tls -- the TLS backend of cf_https on Linux (the CMake build adds it
+# for Linux only; macOS uses Network.framework instead).
+#
+# Built with its own CMake build against the system libcrypto, exactly as the
+# CMake build did (S2N_USE_CRYPTO_SHARED_LIBS=ON, no -Werror).
+
+option { CF_S2N_URL        s2n-tls source archive URL (default: pinned v1.6.3 release) }
+option { CF_S2N_CMAKE_ARGS Extra CMake arguments used to build s2n-tls }
+
+set { CF_S2N_URL ${CF_S2N_URL https://github.com/aws/s2n-tls/archive/refs/tags/v1.6.3.tar.gz} }
+
+check {
+  fetch_resource.sh { fetch-url { ${CF_S2N_URL} } C{extern/s2n} S2N_SRC }
+}
+
+set { S2N_BUILD_DIR CC{s2n-build} }
+set { S2N_LIB       ^{${S2N_BUILD_DIR} /lib/libs2n.a} }
+
+run {
+  shell {
+    cmake -S ${S2N_SRC} -B ${S2N_BUILD_DIR}
+    set { _
+      -DCMAKE_BUILD_TYPE=Release
+      -DBUILD_SHARED_LIBS=OFF
+      -DBUILD_TESTING=OFF
+      -DUNSAFE_TREAT_WARNINGS_AS_ERRORS=OFF
+      -DS2N_USE_CRYPTO_SHARED_LIBS=ON
+      -DCMAKE_POSITION_INDEPENDENT_CODE=ON
+      ${CF_S2N_CMAKE_ARGS}
+    }
+  }
+  consumes { ^{${S2N_SRC} /CMakeLists.txt} }
+  produces { ^{${S2N_BUILD_DIR} /CMakeCache.txt} }
+}
+
+run {
+  shell { cmake --build ${S2N_BUILD_DIR} --target s2n --parallel }
+  consumes { ^{${S2N_BUILD_DIR} /CMakeCache.txt} }
+  produces { ${S2N_LIB} }
+}
+
+set {
+  parent { CF_DEPS_CFLAGS }
+  ..${CF_DEPS_CFLAGS}
+  -I ^{${S2N_SRC} /api}
+}
+
+set {
+  parent { CF_DEPS_LIBS }
+  ..${CF_DEPS_LIBS}
+  ${S2N_LIB}
+  -lcrypto
+}
+

@@ -1,0 +1,53 @@
+# Box2D v3.1.1 -- 2D physics. Compiled from the fetched sources as plain C17 and
+# folded into a static library, the same way the CMake build compiles it (Box2D's
+# own CMake project is skipped on purpose).
+
+option { CF_BOX2D_URL   Box2D source archive URL (default: pinned v3.1.1 release) }
+
+set { CF_BOX2D_URL ${CF_BOX2D_URL https://github.com/erincatto/box2d/archive/refs/tags/v3.1.1.tar.gz} }
+
+check {
+  fetch_resource.sh { fetch-url { ${CF_BOX2D_URL} } C{extern/box2d} BOX2D_SRC }
+}
+
+set { BOX2D_INCLUDES -I ^{${BOX2D_SRC} /include} -I ^{${BOX2D_SRC} /src} }
+set { BOX2D_SRCS ..@{ autark -C ${BOX2D_SRC} glob ^{${BOX2D_SRC} /src/*.c} } }
+
+set {
+  BOX2D_EXTRA_FLAGS
+  if { defined { SYSTEM_EMSCRIPTEN}
+    -msimd128
+    -msse2
+  }
+}
+
+cc {
+  ${BOX2D_SRCS}
+  set { _
+    -std=gnu17
+    -O2
+    -fPIC
+    ${BOX2D_INCLUDES}
+    ${BOX2D_EXTRA_FLAGS}
+    if { !defined { CF_FRAMEWORK_STATIC }
+      -Dbox2d_EXPORTS
+    }
+  }
+  ${CC}
+  objects { BOX2D_OBJS }
+}
+
+run {
+  exec { ${AR} rcs C{lib/libcute-box2d.a} ${BOX2D_OBJS} }
+  consumes { ${BOX2D_OBJS} }
+  produces { C{lib/libcute-box2d.a} }
+}
+
+set { parent { CUTE_BOX2D_LIB } C{lib/libcute-box2d.a} }
+
+set {
+  parent { CF_DEPS_CFLAGS }
+  ..${CF_DEPS_CFLAGS}
+  ${BOX2D_INCLUDES}
+}
+

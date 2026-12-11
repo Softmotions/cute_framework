@@ -9,7 +9,66 @@ SDL3 provides an `android-project` template with the necessary Java scaffolding.
 > [!NOTE]
 > Cute Framework supports Android 7.0 (API level 24) and newer. Vulkan is preferred with automatic fallback to OpenGL ES 3.0.
 
+## Building CF for Android with Autark
+
+The walkthrough below is the CMake app-template route. Building the framework
+itself for Android is done with Autark, which cross-compiles everything with the
+NDK, and the demo APK in this repo (samples/android) is packaged from those
+artifacts:
+
+```sh
+export ANDROID_NDK_HOME=$HOME/Android/Sdk/ndk/30.0.16248370   # any NDK r26+
+
+./build.sh --toolchain=toolchains/android-x86_64.autark    -H autark-cache/android-x86_64
+./build.sh --toolchain=toolchains/android-arm64-v8a.autark -H autark-cache/android-arm64-v8a
+```
+
+Each ABI cache then contains:
+
+| Path | Contents |
+| --- | --- |
+| `lib/libcute.a` | the framework (plus `libcute-box2d.a` / `libcute-box3d.a`) |
+| `deps/sdl3-build/libSDL3.so` | SDL3 as a shared library: SDL's Java activity loads it by name |
+| `android-libs/<abi>/libmain.so` | the demo app's native library (samples/android/demo.c) |
+| `android-libs/<abi>/libSDL3.so` | staged next to it for the APK |
+
+A shared framework is one flag away: `-DCF_FRAMEWORK_STATIC=0` builds
+`lib/libcute.so` instead of `libcute.a`. The demo then stages it next to
+`libSDL3.so`, `libmain.so` shrinks to its own object code and the APK carries
+all three libraries. Give that build its own cache and point the Gradle project at
+it (`androidCache`, because two caches for one ABI cannot be packaged together):
+
+```sh
+./build.sh --toolchain=toolchains/android-x86_64.autark     -H autark-cache/android-x86_64-shared -DCF_FRAMEWORK_STATIC=0
+cd samples/android && ./gradlew assembleDebug -PandroidCache=android-x86_64-shared
+```
+
+The checked-in Gradle project in `samples/android` packages those prebuilt
+libraries into an APK -- there is no `externalNativeBuild`, Autark builds the
+native side. It reuses SDL3's Java activity and resources from the fetched SDL3
+sources, so the Java wrapper always matches the SDL3 version CF links:
+
+```sh
+cd samples/android
+./gradlew assembleDebug                  # app/build/outputs/apk/debug/app-debug.apk
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb shell am start -n org.libsdl.app/.SDLActivity
+```
+
+Notes that apply to your own Android app:
+
+- The source file with `main()` must define `CF_MAIN` (`-DCF_MAIN`) before
+  including `<cute.h>`, so `<SDL3/SDL_main.h>` renames it to the `SDL_main`
+  symbol SDLActivity looks up in your library.
+- Ship `libSDL3.so` in the APK (SDLActivity loads it before your library) and
+  link with `-static-libstdc++` so the APK does not need `libc++_shared.so`.
+- The toolchain descriptors compile against API level 33 headers while the APK
+  keeps `minSdk 24`: the crash reporter needs bionic's `execinfo.h`, which
+  only exists from API 33, and older devices answer those calls with bionic's
+  stubs.
+
 ## Prerequisites
+
 
 Install via Android Studio's SDK Manager (Tools > SDK Manager > SDK Tools):
 - Android SDK (API 24+)

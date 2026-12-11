@@ -1,0 +1,330 @@
+# Cute Framework -- Autark build script.
+#
+# Primary build of the project; the CMake build stays in tree for downstream
+# projects that consume CF through add_subdirectory()/FetchContent.
+#
+#   ./build.sh                                  # native build (Debug, everything)
+#   ./build.sh -DBUILD_TYPE=Release             # release build
+#   ./build.sh -DCF_FRAMEWORK_STATIC=0          # shared cute library
+#   ./build.sh -DCF_RUN_TESTS=1                 # build and run the unit tests
+#   ./build.sh -J8                              # parallel C/C++ compilation jobs
+#
+# Cross compilation (one cache per target; native tools and tests are not built):
+#   ./build.sh --toolchain=toolchains/android-arm64-v8a -H autark-cache/android-arm64-v8a
+#   ./build.sh --toolchain=toolchains/android-x86_64    -H autark-cache/android-x86_64
+#   ./build.sh --toolchain=toolchains/emscripten        -H autark-cache/web
+#
+# Artifacts (libraries, tools, tests, samples) land in the cache (./autark-cache
+# by default). The Android app scaffolding lives in samples/android and is packaged
+# by Gradle after the cross build.
+
+meta {
+  name        { cute_framework }
+  version     { 1.1.1 }
+  description { The cutest framework out there for creating 2D and 3D games in C++! }
+  website     { https://github.com/RandyGaul/cute_framework }
+  license     { Zlib or Unlicense (dual) }
+}
+
+option { CF_FRAMEWORK_STATIC         Build a static cute library. Set to 0 for a shared library }
+option { CF_FRAMEWORK_BUILD_TESTS    Build the cute framework unit tests (native builds only) }
+option { CF_FRAMEWORK_BUILD_SAMPLES  Build the sample programs (or the Android demo app) }
+option { CF_CUTE_SHADERC             Build cute-shaderc, an offline shader compiler (native, and for node on the web) }
+option { CF_CUTE_SYM                 Build cute-sym, the crash reporter's symbol table tool (native builds only) }
+option { CF_BUILD_DOCSPARSER         Build docsparser, the documentation generator (native builds only) }
+option { CF_RUN_TESTS                Build and run the unit tests (native builds only) }
+option { CF_WEBGPU                   Build the optional WebGPU graphics backend (emdawnwebgpu on the web, a pinned wgpu-native release on native targets) }
+option { CF_WGPU_NATIVE_DIR          Unpacked wgpu-native release to use for CF_WEBGPU instead of downloading the pinned one }
+option { CF_WGPU_URL                 wgpu-native release download URL base for CF_WEBGPU (default: pinned v29.0.1.1) }
+option { CF_ENABLE_ASAN              Build with AddressSanitizer }
+option { CF_ENABLE_UBSAN             Build with UndefinedBehaviorSanitizer }
+
+set { BUILD_TYPE ${BUILD_TYPE Debug} }
+
+# Cross targets produce the library plus their own app scaffolding: unit tests and
+# the command line tools are host deliverables.
+if { defined { SYSTEM_ANDROID}
+  set { CF_CROSS_TARGET 1 }
+} else {
+  if { defined { SYSTEM_EMSCRIPTEN}
+    set { CF_CROSS_TARGET 1 }
+  } else {
+    set { CF_CROSS_TARGET 0 }
+  }
+}
+
+set { CF_TESTS_DEFAULT 1 }
+set { CF_TOOLS_DEFAULT 1 }
+if { ${CF_CROSS_TARGET}
+  set { CF_TESTS_DEFAULT 0 }
+  set { CF_TOOLS_DEFAULT 0 }
+}
+
+# cute-shaderc is the one tool a cross target builds: on the web it is the node build
+# (tools/web.autark), so web projects can still compile shaders offline.
+set { CF_CUTE_SHADERC_DEFAULT ${CF_TOOLS_DEFAULT} }
+if { defined { SYSTEM_EMSCRIPTEN}
+  set { CF_CUTE_SHADERC_DEFAULT 1 }
+}
+
+set { CF_FRAMEWORK_STATIC        ${CF_FRAMEWORK_STATIC 1} }
+set { CF_FRAMEWORK_BUILD_TESTS   ${CF_FRAMEWORK_BUILD_TESTS ${CF_TESTS_DEFAULT}} }
+set { CF_FRAMEWORK_BUILD_SAMPLES ${CF_FRAMEWORK_BUILD_SAMPLES 1} }
+set { CF_CUTE_SHADERC            ${CF_CUTE_SHADERC ${CF_CUTE_SHADERC_DEFAULT}} }
+set { CF_CUTE_SYM                ${CF_CUTE_SYM ${CF_TOOLS_DEFAULT}} }
+set { CF_BUILD_DOCSPARSER        ${CF_BUILD_DOCSPARSER ${CF_TOOLS_DEFAULT}} }
+set { CF_RUN_TESTS               ${CF_RUN_TESTS 0} }
+set { CF_WEBGPU                  ${CF_WEBGPU 0} }
+
+# Running the tests implies building them.
+if { ${CF_RUN_TESTS}
+  set { CF_FRAMEWORK_BUILD_TESTS 1 }
+}
+
+# A shared cute library is a shared object with a SONAME on the native and Android
+# targets. Emscripten has no link-time shared libraries -- a "shared" wasm module is a
+# side module that the app has to load with dlopen -- so the web build is static only.
+if { defined { SYSTEM_EMSCRIPTEN}
+  if { eq { ${CF_FRAMEWORK_STATIC} 0 }
+    error { CF_FRAMEWORK_STATIC=0 is not supported on the web: Emscripten has no link-time shared libraries, so the web build always produces the static cute library }
+  }
+}
+
+check {
+  system.sh
+}
+
+# The version templates are shared with the CMake build (which substitutes
+# @PROJECT_VERSION@ as well), so the Autark build publishes the same variable.
+set { PROJECT_VERSION ${META_VERSION} }
+
+configure { include/cute_version.h.in }
+configure { src/cute_version.cpp.in }
+
+# Symbol table slot reserved inside the crashme sample (cf_symbols(crashme EMBED)).
+set { CF_SYM_RESERVE 8388608 }
+configure { cmake/cute_crash_slot.c.in }
+
+#--------------------------------------------------------------------------------------------------
+# Compiler flags
+
+set {
+  CF_SANITIZER_FLAGS
+  if { ${CF_ENABLE_ASAN}
+    -fsanitize=address
+    -fno-omit-frame-pointer
+  }
+  if { ${CF_ENABLE_UBSAN}
+    -fsanitize=undefined
+    -fno-omit-frame-pointer
+  }
+}
+
+if { eq { ${BUILD_TYPE} Debug }
+  set {
+    CF_OPT_FLAGS
+    -O0
+    -g
+    -fno-omit-frame-pointer
+    -DDEBUG
+    -D_DEBUG
+    -UNDEBUG
+  }
+} else {
+  set {
+    CF_OPT_FLAGS
+    -O2
+    -DNDEBUG
+  }
+}
+
+# CF_STATIC is public: every consumer of the static library must see it.
+# A shared library is compiled with CF_EXPORT instead and consumers see nothing.
+if { ${CF_FRAMEWORK_STATIC}
+  set { CF_LIB_DEFINES    -DCF_STATIC }
+  set { CF_PUBLIC_DEFINES -DCF_STATIC }
+} else {
+  set { CF_LIB_DEFINES    -DCF_EXPORT }
+  set { CF_PUBLIC_DEFINES }
+}
+
+# The WebGPU backend is part of the public API (CF_BackendType, app options, tests).
+if { ${CF_WEBGPU}
+  set { CF_PUBLIC_DEFINES ..${CF_PUBLIC_DEFINES} -DCF_WEBGPU }
+}
+
+# Per-platform compile and link flags (SDL3 itself comes from deps/sdl3.autark).
+set { CF_PLATFORM_CFLAGS }
+set { CF_PLATFORM_LDFLAGS }
+
+if { defined { SYSTEM_ANDROID}
+  set { CF_PLATFORM_CFLAGS -fPIC }
+  set {
+    CF_PLATFORM_LDFLAGS
+    -landroid
+    -llog
+    -lGLESv3
+    -lEGL
+    # No libc++_shared.so in the APK: the C++ runtime is linked in statically,
+    # the way SDL's own Android template builds its native code.
+    -static-libstdc++
+  }
+} else {
+  if { defined { SYSTEM_EMSCRIPTEN}
+    set {
+      CF_PLATFORM_CFLAGS
+      -fPIC
+      -fno-rtti
+      -fno-exceptions
+      -DIMGUI_IMPL_OPENGL_ES3
+    }
+    set {
+      CF_PLATFORM_LDFLAGS
+      -sUSE_WEBGL2=1
+      -sMIN_WEBGL_VERSION=2
+      -sMAX_WEBGL_VERSION=2
+      -sFULL_ES3=1
+      -sALLOW_MEMORY_GROWTH=1
+      -sFILESYSTEM=1
+      -sASYNCIFY=1
+      -sASYNCIFY_STACK_SIZE=2040000
+      ^{-sASYNCIFY_REMOVE=@ S{cmake/asyncify_remove.txt}}
+      --shell-file
+      S{samples/emscripten/shell.html}
+    }
+  } else {
+    set {
+      CF_PLATFORM_CFLAGS
+      -fPIC
+      if { defined { SYSTEM_LINUX}
+        -msse4.1
+      }
+    }
+    set {
+      CF_PLATFORM_LDFLAGS
+      if { defined { SYSTEM_LINUX}
+        -lGL
+      }
+    }
+  }
+}
+
+set { CF_DEPS_CFLAGS }
+set { CF_DEPS_LIBS }
+
+include { deps/sdl3.autark }
+include { deps/physfs.autark }
+
+if { defined { SYSTEM_LINUX}
+  if { !defined { SYSTEM_ANDROID}
+    include { deps/s2n.autark }
+  }
+}
+
+include { deps/box2d.autark }
+include { deps/box3d.autark }
+
+if { ${CF_WEBGPU}
+  include { deps/wgpu_native.autark }
+}
+
+set {
+  CF_CFLAGS
+  -DCF_RUNTIME_SHADER_COMPILATION
+  ..${CF_PUBLIC_DEFINES}
+  -I S{include}
+  -I S{libraries}
+  -I S{libraries/imgui}
+  -I S{src}
+  -I S{tools}
+  -I C{include}
+  ..${CF_DEPS_CFLAGS}
+  ..${CF_PLATFORM_CFLAGS}
+  ..${CF_OPT_FLAGS}
+  ..${CF_SANITIZER_FLAGS}
+}
+
+set { CFLAGS   ..${CF_CFLAGS} -std=gnu23 }
+set { CXXFLAGS ..${CF_CFLAGS} -std=gnu++20 }
+
+# Linker flags that are not part of the dependency archives: the sanitizer runtime
+# and the platform libraries the framework itself needs.
+set {
+  LDFLAGS
+  ..${CF_SANITIZER_FLAGS}
+  ..${CF_PLATFORM_LDFLAGS}
+}
+
+# Executables linked against the shared library find it next to the archives at
+# build time (the equivalent of CMake's build rpath). Cross builds are static.
+if { eq { ${CF_FRAMEWORK_STATIC} 0 }
+  if { !defined { SYSTEM_WINDOWS}
+    set {
+      LDFLAGS
+      ..${LDFLAGS}
+      ^{-Wl,-rpath, C{lib}}
+    }
+  }
+}
+
+# Standalone tools (cute-sym, cute-shaderc, docsparser, the harnesses) link nothing
+# but the C/C++ runtime.
+set { CF_TOOL_LDFLAGS ..${CF_SANITIZER_FLAGS} }
+
+#--------------------------------------------------------------------------------------------------
+# Components
+
+include { src/Autark }
+
+if { ${CF_FRAMEWORK_STATIC}
+  set {
+    CUTE_LIBS
+    ${CUTE_LIB}
+    ${CUTE_BOX2D_LIB}
+    ${CUTE_BOX3D_LIB}
+    ..${CF_DEPS_LIBS}
+  }
+} else {
+  # A shared cute library carries Box2D and Box3D itself.
+  set {
+    CUTE_LIBS
+    ${CUTE_LIB}
+    ..${CF_DEPS_LIBS}
+  }
+}
+
+# What every executable of the project links: the framework archives, its
+# dependencies, the platform libraries and the sanitizer runtime when enabled.
+set { CF_APP_LIBS ..${CUTE_LIBS} ..${LDFLAGS} }
+
+if { ${CF_CROSS_TARGET}
+  # Cross targets build no command line tools, since they cannot run on the host. The
+  # web is the exception: cute-shaderc is built for node (tools/web.autark).
+  if { defined { SYSTEM_EMSCRIPTEN}
+    include { tools/web.autark }
+  }
+} else {
+  include { tools/Autark }
+}
+
+if { ${CF_FRAMEWORK_BUILD_TESTS}
+  include { test/Autark }
+}
+
+if { ${CF_FRAMEWORK_BUILD_SAMPLES}
+  if { defined { SYSTEM_ANDROID}
+    include { samples/android/Autark }
+  } else {
+    include { samples/Autark }
+  }
+}
+
+install { ${INSTALL_LIB_DIR} ${CUTE_LIB} }
+
+# The WebGPU runtime library is a dependency of the framework, not of a single tool.
+if { ${CF_WEBGPU}
+  if { !defined { SYSTEM_EMSCRIPTEN}
+    install { ${INSTALL_LIB_DIR} ${WGPU_NATIVE_LIB} }
+  }
+}
+

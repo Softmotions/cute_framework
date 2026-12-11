@@ -35,6 +35,13 @@ if (CMAKE_CURRENT_SOURCE_DIR STREQUAL "${CMAKE_SOURCE_DIR}/tools")
 	target_compile_definitions(cute-model-fuzz PRIVATE _CRT_SECURE_NO_WARNINGS)
 	set_target_properties(cute-model-fuzz PROPERTIES FOLDER "tools" RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
 
+	# cute-dds-fuzz, the same mutation-fuzzer treatment for cute_dds.h. Standalone.
+	add_executable(cute-dds-fuzz ${CMAKE_CURRENT_SOURCE_DIR}/cute_dds_fuzz.c)
+	set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/cute_dds_fuzz.c PROPERTIES LANGUAGE CXX)
+	target_include_directories(cute-dds-fuzz PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../libraries)
+	target_compile_definitions(cute-dds-fuzz PRIVATE _CRT_SECURE_NO_WARNINGS)
+	set_target_properties(cute-dds-fuzz PROPERTIES FOLDER "tools" RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
+
 	# The cute_h264.h harness. Standalone like the fuzzers above. cute-h264-test encodes synthetic
 	# patterns and cute-h264-decode decodes them back, which h264_bconf.py and h264_refconf.py
 	# drive against ffmpeg for bit-exact conformance sweeps; the fuzz targets feed damaged streams

@@ -1,0 +1,171 @@
+# Cute Framework command line tools. Everything here is standalone (it does not
+# link the cute library) and lands in the project cache root, next to the samples
+# and the test executable.
+
+#--------------------------------------------------------------------------------------------------
+# Standalone single-header harnesses and fuzzers (libraries/ only)
+
+cxx {
+  S{tools/cute_spirv_test.c}
+  set { _ ${CXXFLAGS} -I S{tools} -I S{libraries} -I S{include} }
+  ${CXX}
+  objects { SPIRV_TEST_OBJS }
+}
+
+run {
+  exec { ${CXX} -o C{cute-spirv-tests} ${SPIRV_TEST_OBJS} ${CF_TOOL_LDFLAGS} }
+  consumes { ${SPIRV_TEST_OBJS} }
+  produces { C{cute-spirv-tests} }
+}
+
+cxx {
+  S{tools/cute_model_fuzz.c}
+  set { _ ${CXXFLAGS} -I S{libraries} }
+  ${CXX}
+  objects { MODEL_FUZZ_OBJS }
+}
+
+run {
+  exec { ${CXX} -o C{cute-model-fuzz} ${MODEL_FUZZ_OBJS} ${CF_TOOL_LDFLAGS} }
+  consumes { ${MODEL_FUZZ_OBJS} }
+  produces { C{cute-model-fuzz} }
+}
+
+cxx {
+  S{tools/cute_jpg_fuzz.c}
+  set { _ ${CXXFLAGS} -I S{libraries} }
+  ${CXX}
+  objects { JPG_FUZZ_OBJS }
+}
+
+run {
+  exec { ${CXX} -o C{cute-jpg-fuzz} ${JPG_FUZZ_OBJS} ${CF_TOOL_LDFLAGS} }
+  consumes { ${JPG_FUZZ_OBJS} }
+  produces { C{cute-jpg-fuzz} }
+}
+
+cxx {
+  S{tools/cute_dds_fuzz.c}
+  set { _ ${CXXFLAGS} -I S{libraries} }
+  ${CXX}
+  objects { DDS_FUZZ_OBJS }
+}
+
+run {
+  exec { ${CXX} -o C{cute-dds-fuzz} ${DDS_FUZZ_OBJS} ${CF_TOOL_LDFLAGS} }
+  consumes { ${DDS_FUZZ_OBJS} }
+  produces { C{cute-dds-fuzz} }
+}
+
+#--------------------------------------------------------------------------------------------------
+# cute_h264.h harnesses. cute-h264-test encodes synthetic patterns and
+# cute-h264-decode decodes them back (h264_bconf.py / h264_refconf.py drive those
+# against ffmpeg); the fuzz targets feed damaged streams and containers and are
+# meant to run under a sanitizer.
+
+macro {
+  H264_TOOL
+  cc {
+    &{2}
+    set { _ ${CFLAGS} -I S{libraries} }
+    ${CC}
+  }
+  run {
+    exec { ${CC} -o ^{C{cute-h264-} &{1}} ${CC_OBJS} ${CF_TOOL_LDFLAGS} -lm }
+    consumes { ${CC_OBJS} }
+    produces { ^{C{cute-h264-} &{1}} }
+  }
+}
+
+call { H264_TOOL test h264_test.c }
+call { H264_TOOL decode h264_decode.c }
+call { H264_TOOL cabac-test h264_cabac_test.c }
+call { H264_TOOL mp4-test h264_mp4_test.c }
+call { H264_TOOL fuzz h264_fuzz.c }
+call { H264_TOOL fuzz-one h264_fuzz_one.c }
+call { H264_TOOL mp4-fuzz h264_mp4_fuzz.c }
+
+#--------------------------------------------------------------------------------------------------
+# cute-sym, the crash reporter's symbol table tool (libraries/cute/cute_sym.h).
+# The CMake build runs it as a post-build step (cf_symbols); the Autark build runs
+# it from the rules that need a symbol table.
+
+if { ${CF_CUTE_SYM}
+  cc {
+    S{tools/cute_sym.c}
+    set { _ ${CFLAGS} -I S{libraries} }
+    ${CC}
+    objects { CUTE_SYM_OBJS }
+  }
+  run {
+    exec { ${CC} -o C{cute-sym} ${CUTE_SYM_OBJS} ${CF_TOOL_LDFLAGS} }
+    consumes { ${CUTE_SYM_OBJS} }
+    produces { C{cute-sym} }
+  }
+  install { ${INSTALL_BIN_DIR} C{cute-sym} }
+}
+
+#--------------------------------------------------------------------------------------------------
+# cute-shaderc, the offline shader compiler.
+#
+# The tool must not link the cute library (tools/cute_shader_ckit.cpp and
+# tools/cute_shader_assert.cpp supply ckit and the CF_ASSERT handler for exactly
+# that case), yet src/Autark already compiles tools/cute_shader.cpp into the
+# library. Autark derives one object path per source file, so the tool compiles
+# its own copies staged under CC{shaderc}.
+
+if { ${CF_CUTE_SHADERC}
+  set { SHADERC_DIR CC{shaderc} }
+  set {
+    SHADERC_SOURCES
+    S{tools/cute_shaderc.cpp}
+    S{tools/cute_shader.cpp}
+    S{tools/cute_shader_ckit.cpp}
+    S{tools/cute_shader_assert.cpp}
+    S{src/cute_alloc.cpp}
+  }
+  set {
+    SHADERC_COPIES
+    ^{${SHADERC_DIR} /cute_shaderc.cpp}
+    ^{${SHADERC_DIR} /cute_shader.cpp}
+    ^{${SHADERC_DIR} /cute_shader_ckit.cpp}
+    ^{${SHADERC_DIR} /cute_shader_assert.cpp}
+    ^{${SHADERC_DIR} /cute_alloc.cpp}
+  }
+  run {
+    shell { mkdir -p ${SHADERC_DIR} && cp -f ${SHADERC_SOURCES} ${SHADERC_DIR} }
+    consumes { ${SHADERC_SOURCES} }
+    produces { ${SHADERC_COPIES} }
+  }
+  cxx {
+    ${SHADERC_COPIES}
+    set { _ ${CXXFLAGS} -I S{include} -I S{src} -I S{tools} }
+    ${CXX}
+    objects { CUTE_SHADERC_OBJS }
+  }
+  run {
+    exec { ${CXX} -o C{cute-shaderc} ${CUTE_SHADERC_OBJS} ${CF_TOOL_LDFLAGS} }
+    consumes { ${CUTE_SHADERC_OBJS} }
+    produces { C{cute-shaderc} }
+  }
+  install { ${INSTALL_BIN_DIR} C{cute-shaderc} }
+}
+
+
+#--------------------------------------------------------------------------------------------------
+# docsparser, the documentation generator (writes docs/api_reference.md).
+
+if { ${CF_BUILD_DOCSPARSER}
+  cc {
+    S{tools/docs_parser.c}
+    set { _ ${CFLAGS} -I S{libraries} }
+    ${CC}
+    objects { DOCSPARSER_OBJS }
+  }
+  run {
+    exec { ${CC} -o C{docsparser} ${DOCSPARSER_OBJS} ${CF_TOOL_LDFLAGS} }
+    consumes { ${DOCSPARSER_OBJS} }
+    produces { C{docsparser} }
+  }
+}
+

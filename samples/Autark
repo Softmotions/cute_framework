@@ -1,0 +1,325 @@
+# Cute Framework sample programs.
+#
+# Native: every sample lands in the cache root (./autark-cache) together with the
+# data directories it loads at startup, so running ./autark-cache/<sample> works
+# from any directory (cf_fs_init uses the executable's own directory).
+#
+# Web: every sample is linked to <name>.html and its data directory is baked into
+# the page with --preload-file, using the shell in samples/emscripten.
+
+set { CF_SAMPLE_OUT_DIR ${AUTARK_CACHE_DIR} }
+
+#--------------------------------------------------------------------------------------------------
+# Build rules. Samples are plain C or C++ programs linked against the cute
+# library; the source file is given relative to this directory. C samples are
+# linked with the C++ compiler because the framework they link carries the C++
+# runtime.
+
+macro {
+  SAMPLE_C
+  cc {
+    &{2}
+    set { _ ${CFLAGS} }
+    ${CC}
+  }
+  if { defined { SYSTEM_EMSCRIPTEN}
+    run {
+      exec { ${CXX} -o ^{${CF_SAMPLE_OUT_DIR} / &{1} .html} ${CC_OBJS} ${CF_APP_LIBS} }
+      consumes { ${CC_OBJS} }
+      produces {
+        ^{${CF_SAMPLE_OUT_DIR} / &{1} .html}
+        ^{${CF_SAMPLE_OUT_DIR} / &{1} .js}
+        ^{${CF_SAMPLE_OUT_DIR} / &{1} .wasm}
+      }
+    }
+  } else {
+    run {
+      exec { ${CXX} -o ^{${CF_SAMPLE_OUT_DIR} / &{1}} ${CC_OBJS} ${CF_APP_LIBS} }
+      consumes { ${CC_OBJS} }
+      produces { ^{${CF_SAMPLE_OUT_DIR} / &{1}} }
+    }
+  }
+}
+
+macro {
+  SAMPLE_CXX
+  cxx {
+    &{2}
+    set { _ ${CXXFLAGS} }
+    ${CXX}
+  }
+  if { defined { SYSTEM_EMSCRIPTEN}
+    run {
+      exec { ${CXX} -o ^{${CF_SAMPLE_OUT_DIR} / &{1} .html} ${CXX_OBJS} ${CF_APP_LIBS} }
+      consumes { ${CXX_OBJS} }
+      produces {
+        ^{${CF_SAMPLE_OUT_DIR} / &{1} .html}
+        ^{${CF_SAMPLE_OUT_DIR} / &{1} .js}
+        ^{${CF_SAMPLE_OUT_DIR} / &{1} .wasm}
+      }
+    }
+  } else {
+    run {
+      exec { ${CXX} -o ^{${CF_SAMPLE_OUT_DIR} / &{1}} ${CXX_OBJS} ${CF_APP_LIBS} }
+      consumes { ${CXX_OBJS} }
+      produces { ^{${CF_SAMPLE_OUT_DIR} / &{1}} }
+    }
+  }
+}
+
+# A sample that loads a data directory. Native builds copy the directory next to
+# the executables (unconditional, like the CMake PRE_BUILD copies); web builds
+# bake it into the page as <name>.data.
+macro {
+  SAMPLE_C_DATA
+  cc {
+    &{2}
+    set { _ ${CFLAGS} }
+    ${CC}
+  }
+  if { defined { SYSTEM_EMSCRIPTEN}
+    run {
+      exec {
+        ${CXX} -o ^{${CF_SAMPLE_OUT_DIR} / &{1} .html} ${CC_OBJS} ${CF_APP_LIBS}
+        --preload-file ^{${CF_SAMPLES_DIR} / &{3} @/ &{3}}
+      }
+      consumes { ${CC_OBJS} }
+      produces {
+        ^{${CF_SAMPLE_OUT_DIR} / &{1} .html}
+        ^{${CF_SAMPLE_OUT_DIR} / &{1} .js}
+        ^{${CF_SAMPLE_OUT_DIR} / &{1} .wasm}
+        ^{${CF_SAMPLE_OUT_DIR} / &{1} .data}
+      }
+    }
+  } else {
+    run {
+      exec { ${CXX} -o ^{${CF_SAMPLE_OUT_DIR} / &{1}} ${CC_OBJS} ${CF_APP_LIBS} }
+      consumes { ${CC_OBJS} }
+      produces { ^{${CF_SAMPLE_OUT_DIR} / &{1}} }
+    }
+    run {
+      always
+      shell { cp -a ^{${CF_SAMPLES_DIR} / &{3}} ^{${CF_SAMPLE_OUT_DIR} /} }
+    }
+  }
+}
+
+macro {
+  SAMPLE_CXX_DATA
+  cxx {
+    &{2}
+    set { _ ${CXXFLAGS} }
+    ${CXX}
+  }
+  if { defined { SYSTEM_EMSCRIPTEN}
+    run {
+      exec {
+        ${CXX} -o ^{${CF_SAMPLE_OUT_DIR} / &{1} .html} ${CXX_OBJS} ${CF_APP_LIBS}
+        --preload-file ^{${CF_SAMPLES_DIR} / &{3} @/ &{3}}
+      }
+      consumes { ${CXX_OBJS} }
+      produces {
+        ^{${CF_SAMPLE_OUT_DIR} / &{1} .html}
+        ^{${CF_SAMPLE_OUT_DIR} / &{1} .js}
+        ^{${CF_SAMPLE_OUT_DIR} / &{1} .wasm}
+        ^{${CF_SAMPLE_OUT_DIR} / &{1} .data}
+      }
+    }
+  } else {
+    run {
+      exec { ${CXX} -o ^{${CF_SAMPLE_OUT_DIR} / &{1}} ${CXX_OBJS} ${CF_APP_LIBS} }
+      consumes { ${CXX_OBJS} }
+      produces { ^{${CF_SAMPLE_OUT_DIR} / &{1}} }
+    }
+    run {
+      always
+      shell { cp -a ^{${CF_SAMPLES_DIR} / &{3}} ^{${CF_SAMPLE_OUT_DIR} /} }
+    }
+  }
+}
+
+set { CF_SAMPLES_DIR S{samples} }
+
+#--------------------------------------------------------------------------------------------------
+# Samples written in C
+
+call { SAMPLE_C easysprite            easy_sprite.c }
+call { SAMPLE_C basicserialization    basic_serialization.c }
+call { SAMPLE_C imgui                 imgui.c }
+call { SAMPLE_C app_callbacks         app_callbacks.c }
+call { SAMPLE_C skinning              skinning.c }
+call { SAMPLE_C billboards            billboards.c }
+call { SAMPLE_C shapes3d              shapes3d.c }
+call { SAMPLE_C lines3d               lines3d.c }
+call { SAMPLE_C effects3d             effects3d.c }
+call { SAMPLE_C point_light           point_light.c }
+call { SAMPLE_C transparency3d        transparency3d.c }
+call { SAMPLE_C fireflies             fireflies.c }
+call { SAMPLE_C canvas_modes          canvas_modes.c }
+call { SAMPLE_C basicinput            basic_input.c }
+call { SAMPLE_C windowevents          window_events.c }
+# https needs sockets; the web has no UDP, so CMake omits the sample there too.
+if { !defined { SYSTEM_EMSCRIPTEN}
+  call { SAMPLE_C https               https.c }
+}
+call { SAMPLE_C draw_to_texture       draw_to_texture.c }
+call { SAMPLE_C hello_triangle        hello_triangle.c }
+call { SAMPLE_C basicinstancing       basic_instancing.c }
+call { SAMPLE_C basicindexedrendering basic_indexed_rendering.c }
+call { SAMPLE_C noise                 noise.c }
+call { SAMPLE_C joypad                joypad.c }
+call { SAMPLE_C stencil_pie_chart     stencil_pie_chart.c }
+call { SAMPLE_C scissor               scissor.c }
+call { SAMPLE_C ime                   ime.c }
+call { SAMPLE_C hidpi                 hidpi.c }
+call { SAMPLE_C basic_camera          basic_camera.c }
+call { SAMPLE_C imgui_texture         imgui_texture.c }
+call { SAMPLE_C input_binding         input_binding.c }
+call { SAMPLE_C compute               compute.c }
+call { SAMPLE_C galaxy                galaxy.c }
+call { SAMPLE_C gpu_particles         gpu_particles.c }
+call { SAMPLE_C physics               physics.c }
+call { SAMPLE_C physics3d             physics3d.c }
+call { SAMPLE_C canvas_readback       canvas_readback.c }
+call { SAMPLE_C video                 video.c }
+call { SAMPLE_C sound_pan             sound_pan.c }
+
+# Samples with a data directory (baked into the page on the web).
+call { SAMPLE_C_DATA 9_slice          9_slice.c          9_slice_data }
+call { SAMPLE_C_DATA hrc              hrc.c              hrc_data }
+call { SAMPLE_C_DATA hrc_gi           hrc_gi.c           hrc_gi_data }
+call { SAMPLE_C_DATA pixel_3d         pixel_3d.c         pixel_3d_data }
+call { SAMPLE_C_DATA obj_loading      obj_loading.c      obj_loading_data }
+call { SAMPLE_C_DATA model3d          model3d.c          model3d_data }
+call { SAMPLE_C_DATA customsprite     custom_sprite.c    custom_sprite_data }
+call { SAMPLE_C_DATA tilefilters      tile_filters.c     import_spritesheet_data }
+
+# https uses sockets: browsers have no UDP, so the web build omits it like CMake does.
+# MSVC chokes on the clay samples for compiler-internal reasons (see the CMake build).
+if { !defined { SYSTEM_WINDOWS}
+  call { SAMPLE_C clay                clay.c }
+  call { SAMPLE_C clay_ui_animations  clay_ui_animations.c }
+}
+
+#--------------------------------------------------------------------------------------------------
+# Samples written in C++
+
+call { SAMPLE_CXX textdrawing          text_drawing.cpp }
+call { SAMPLE_CXX basicsprite          basic_sprite.cpp }
+call { SAMPLE_CXX basicshapes          basic_shapes.cpp }
+call { SAMPLE_CXX custom_shapes        custom_shapes.cpp }
+call { SAMPLE_CXX mandala              mandala.cpp }
+call { SAMPLE_CXX vector_text          vector_text.cpp }
+call { SAMPLE_CXX blend_modes          blend_modes.cpp }
+call { SAMPLE_CXX vector_paths         vector_paths.cpp }
+call { SAMPLE_CXX draw_lists           draw_lists.cpp }
+call { SAMPLE_CXX draw3d               draw3d.cpp }
+call { SAMPLE_CXX cel_shading          cel_shading.cpp }
+call { SAMPLE_CXX tile_perf            tile_perf.cpp }
+call { SAMPLE_CXX windowresizing       window_resizing.cpp }
+call { SAMPLE_CXX window               window.cpp }
+call { SAMPLE_CXX scratch              scratch.cpp }
+call { SAMPLE_CXX shallow_water        shallow_water.cpp }
+call { SAMPLE_CXX fetch_image          fetch_image.cpp }
+call { SAMPLE_CXX metaballs            metaballs.cpp }
+call { SAMPLE_CXX timestep             timestep.cpp }
+call { SAMPLE_CXX outline_stencil      outline_stencil.cpp }
+call { SAMPLE_CXX recolor              recolor.cpp }
+call { SAMPLE_CXX rainbow_liquid       rainbow_liquid.cpp }
+call { SAMPLE_CXX platformer           platformer.cpp }
+call { SAMPLE_CXX polygon              polygon.cpp }
+call { SAMPLE_CXX font_debug           font_debug.cpp }
+call { SAMPLE_CXX glitch               glitch.cpp }
+call { SAMPLE_CXX nine_textures        nine_textures.cpp }
+
+call { SAMPLE_CXX_DATA waves           waves.cpp           waves_data }
+call { SAMPLE_CXX_DATA spaceshooter    spaceshooter.cpp    spaceshooter_data }
+call { SAMPLE_CXX_DATA fluid_sim       fluid_sim.cpp       fluid_sim_data }
+call { SAMPLE_CXX_DATA import_spritesheet import_spritesheet.cpp import_spritesheet_data }
+call { SAMPLE_CXX_DATA pivot           pivot.cpp           pivot_data }
+
+#--------------------------------------------------------------------------------------------------
+# Native only: crashme, the other half of test/test_crash.cpp. It crashes on purpose
+# through the crash reporter. The CMake build gives it an embedded symbol table with
+# cf_symbols(crashme EMBED), i.e. a reserved slot in the binary that cute-sym patches
+# after the link. Debug info is required for the table to carry names.
+
+# Skipped on the web: no native binary to inspect, CMake skips it there too.
+if { !defined { SYSTEM_EMSCRIPTEN}
+  set { CRASHME_BIN ^{${CF_SAMPLE_OUT_DIR} / crashme} }
+  set { CRASHME_SOURCES crashme.c C{cmake/cute_crash_slot.c} }
+
+  cc {
+    ${CRASHME_SOURCES}
+    set { _ ${CFLAGS} -g }
+    ${CC}
+    consumes { C{cmake/cute_crash_slot.c} }
+    objects { CRASHME_OBJS }
+  }
+
+  set { CRASHME_LINKED CC{crashme} }
+  set {
+    CRASHME_SYM_TOOL
+    if { ${CF_CUTE_SYM}
+      C{cute-sym}
+    }
+  }
+
+  run {
+    exec { ${CXX} -o ${CRASHME_LINKED} ${CRASHME_OBJS} ${CF_APP_LIBS} }
+    consumes { ${CRASHME_OBJS} }
+    produces { ${CRASHME_LINKED} }
+  }
+
+  # The symbol table is patched into the reserved slot of the *copy* that ships in
+  # the cache root, so the linked binary stays a stable build product.
+  run {
+    shell {
+      cp -f ${CRASHME_LINKED} ${CRASHME_BIN}
+      if { ${CF_CUTE_SYM}
+        && C{cute-sym} ${CRASHME_BIN} --embed
+      }
+    }
+    consumes { ${CRASHME_LINKED} ${CRASHME_SYM_TOOL} }
+    produces { ${CRASHME_BIN} }
+  }
+
+  # app_icon.png is loaded by the scratch sample.
+  run {
+    always
+    shell { cp -f S{assets/CF_Logo_Pixel.png} ^{${CF_SAMPLE_OUT_DIR} / app_icon.png} }
+  }
+}
+
+# The web shell page loads its assets (css, js, logo) from ./emscripten/ next to
+# the .html, the same layout the CMake build copies them into.
+set { CF_WEB_SHELL_DIR ^{${CF_SAMPLE_OUT_DIR} /emscripten} }
+
+if { defined { SYSTEM_EMSCRIPTEN}
+  run {
+    always
+    shell { mkdir -p ${CF_WEB_SHELL_DIR} && cp -a ^{S{samples/emscripten} / .} ${CF_WEB_SHELL_DIR} }
+  }
+}
+
+# Web + CF_WEBGPU: the backend smoke page from the CMake build (tools/web_smoke.c). It
+# draws to an offscreen canvas, reads it back and reports the backend it came up on.
+if { defined { SYSTEM_EMSCRIPTEN}
+  if { ${CF_WEBGPU}
+    cc {
+      S{tools/web_smoke.c}
+      set { _ ${CFLAGS} -O1 }
+      ${CC}
+      objects { WEB_SMOKE_OBJS }
+    }
+    run {
+      exec { ${CXX} -O1 -o ^{${CF_SAMPLE_OUT_DIR} / web_smoke .html} ${WEB_SMOKE_OBJS} ${CF_APP_LIBS} }
+      consumes { ${WEB_SMOKE_OBJS} }
+      produces {
+        ^{${CF_SAMPLE_OUT_DIR} / web_smoke .html}
+        ^{${CF_SAMPLE_OUT_DIR} / web_smoke .js}
+        ^{${CF_SAMPLE_OUT_DIR} / web_smoke .wasm}
+      }
+    }
+  }
+}

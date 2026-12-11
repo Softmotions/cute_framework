@@ -1,4 +1,5 @@
 build*/
+autark-cache*/
 docs/*/*.md
 docs/*/*/*.md
 !docs/samples/*.md
@@ -14,3 +15,9 @@ imgui.ini
 src/cute_version.cpp
 include/cute_version.h
 compile_commands.json
+# Android demo app (packaged from the Autark cross build)
+samples/android/.gradle/
+samples/android/build/
+samples/android/app/build/
+samples/android/app/.cxx/
+samples/android/local.properties

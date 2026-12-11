@@ -1,0 +1,13 @@
+#!/bin/sh
+# Delegates to the Gradle wrapper bundled with the fetched SDL3 android-project.
+# Run the Autark Android build first (it fetches SDL3):
+#   ./build.sh --toolchain=toolchains/android-x86_64 -H autark-cache/android-x86_64
+set -e
+here=$(cd "$(dirname "$0")" && pwd -P)
+wrapper="$here/../../autark-cache/extern/sdl3/android-project/gradlew"
+if [ ! -x "$wrapper" ]; then
+  echo "error: $wrapper not found; run the Autark Android build first" >&2
+  exit 1
+fi
+exec "$wrapper" -p "$here" "$@"
+

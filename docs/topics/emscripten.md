@@ -49,7 +49,49 @@ CF_Client* client = cf_make_client(0, APP_ID, false);
 cf_client_connect(client, token);
 ```
 
+## Build CF for the Web with Autark
+
+The vendored `./build.sh` has an Emscripten toolchain descriptor, so no CMake is
+needed. Install the SDK once (Void Linux: the script installs its prerequisites
+with `xbps-install`), then cross-compile into its own cache:
+
+```sh
+sudo ./install-emsdk.sh                  # /opt/emsdk at a pinned version
+. /opt/emsdk/emsdk_env.sh                # or open a new shell (profile.d hook)
+
+./build.sh --toolchain=toolchains/emscripten.autark -H autark-cache/web
+```
+
+The build fetches nothing for SDL3 (Emscripten's `-sUSE_SDL=3` port is used) and
+builds PhysicsFS with `emcmake`. Each sample becomes a self-contained page in the
+cache root:
+
+```sh
+./autark-cache/web/hello_triangle.html   # serve it, e.g. emrun or python3 -m http.server
+./autark-cache/web/waves.html            # its waves_data is baked in as waves.data
+```
+
+The web build is always static: Emscripten has no link-time shared libraries (a
+"shared" wasm module is a side module the app has to load with `dlopen`), so
+`-DCF_FRAMEWORK_STATIC=0` is rejected there instead of producing a library that
+cannot be linked into a page.
+
+The web build uses `samples/emscripten/shell.html` as the page template and
+preloads each sample's data directory (`--preload-file`) instead of copying it next
+to the executable like the native build does. Unit tests are not built for this target,
+and neither are the native tools -- except `cute-shaderc`, which is built against
+node so shaders can still be compiled offline:
+
+```sh
+node ./autark-cache/web/cute-shaderc.js -oheader=my_shader.h -varname=my_shader my_shader.glsl
+```
+
+The generated `cute-shaderc.js` and `cute-shaderc.wasm` belong together, and the
+tool takes the same options as the native binary (`--help` lists them). It uses
+`-sNODERAWFS`, so it reads and writes real files through node.
+
 ## Install Emscripten
+
 
 Make sure [emscripten is installed](https://emscripten.org/docs/getting_started/downloads.html) on your machine, along with [Perl](https://strawberryperl.com/).
 
@@ -66,6 +108,9 @@ Make sure [emscripten is installed](https://emscripten.org/docs/getting_started/
 You will likely need to call `source ./emsdk_env.sh` on Linux/MacOS to setup environment variables. For Windows users `--permanent` may be buggy and not correctly, in this case you must call `emsdk_env.bat` manually each time you open a new command prompt.
 
 ## Build CF
+
+The Autark recipe above is the primary one. The CMake build still works for the
+web and is what `web.cmd` drives on Windows:
 
 If on Windows go ahead and run the `web.cmd` file. This configures a Ninja build of CF in the `build_web` folder; then run `cmake --build build_web` to build it. On other platforms run the same `emcmake cmake` command from `web.cmd` yourself. Consult the [emscripten docs](https://emscripten.org/docs/compiling/Building-Projects.html#integrating-with-a-build-system) if you need help.
 

@@ -1,0 +1,23 @@
+// Top-level build file for the Cute Framework Android demo.
+//
+// The native side is built by Autark (samples/android/Autark), not by Gradle:
+// this project only packages the prebuilt libmain.so / libSDL3.so from
+// autark-cache/android-libs/<abi>/ with SDL3's Java activity.
+
+buildscript {
+    repositories {
+        mavenCentral()
+        google()
+    }
+    dependencies {
+        classpath 'com.android.tools.build:gradle:8.9.2'
+    }
+}
+
+allprojects {
+    repositories {
+        mavenCentral()
+        google()
+    }
+}
+

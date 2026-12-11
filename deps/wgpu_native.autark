@@ -1,0 +1,94 @@
+# The optional WebGPU graphics backend (CF_WEBGPU).
+#
+# Web:    emdawnwebgpu, the Emscripten port that provides Dawn for wasm (headers and
+#         runtime come from the port, nothing is fetched here).
+# Native: the pinned wgpu-native release for this platform: headers in include/webgpu/,
+#         the shared library in lib/. wgpu-native speaks the standard webgpu.h, hence
+#         IMGUI_IMPL_WEBGPU_BACKEND_DAWN. Set CF_WGPU_NATIVE_DIR to an unpacked release
+#         to skip the download.
+
+set { CF_WGPU_URL ${CF_WGPU_URL https://github.com/gfx-rs/wgpu-native/releases/download/v29.0.1.1} }
+
+if { defined { SYSTEM_EMSCRIPTEN}
+  set {
+    parent { CF_DEPS_CFLAGS }
+    ..${CF_DEPS_CFLAGS}
+    --use-port=emdawnwebgpu
+  }
+  set {
+    parent { CF_DEPS_LIBS }
+    ..${CF_DEPS_LIBS}
+    --use-port=emdawnwebgpu
+  }
+} else {
+  set { WGPU_LIB_NAME libwgpu_native.so }
+  if { defined { SYSTEM_DARWIN}
+    set { WGPU_LIB_NAME libwgpu_native.dylib }
+  }
+
+  # The pinned release publishes one archive per OS/architecture.
+  set { WGPU_PINNED 0 }
+  set { CF_WGPU_ZIP }
+  set { CF_WGPU_SHA256 }
+  if { defined { SYSTEM_LINUX}
+    if { eq { ${SYSTEM_ARCH} x86_64}
+      set { WGPU_PINNED 1 }
+      set { CF_WGPU_ZIP wgpu-linux-x86_64-release.zip }
+      set { CF_WGPU_SHA256 95a4d90c071005a98d03eab348beaa6b07e16eb00d1dcdb9f8348f75eb97ec5a }
+    } else {
+      if { eq { ${SYSTEM_ARCH} aarch64}
+        set { WGPU_PINNED 1 }
+        set { CF_WGPU_ZIP wgpu-linux-aarch64-release.zip }
+        set { CF_WGPU_SHA256 015fcdf1dbae82e614a783cc38017e5399ae0927a889fe9b69c9b664bc61b47a }
+      }
+    }
+  } else {
+    if { defined { SYSTEM_DARWIN}
+      if { eq { ${SYSTEM_ARCH} aarch64}
+        set { WGPU_PINNED 1 }
+        set { CF_WGPU_ZIP wgpu-macos-aarch64-release.zip }
+        set { CF_WGPU_SHA256 a5797a37b1adf720bcd5dcffb291edbbd5b7b14be0a3874c28e6393a655a7a3e }
+      } else {
+        if { eq { ${SYSTEM_ARCH} x86_64}
+          set { WGPU_PINNED 1 }
+          set { CF_WGPU_ZIP wgpu-macos-x86_64-release.zip }
+          set { CF_WGPU_SHA256 8e2f7378548ddd0e2cf21e7d864dda46e953f0af724855a33778b85ead206d41 }
+        }
+      }
+    }
+  }
+
+  if { defined { CF_WGPU_NATIVE_DIR}
+    set { WGPU_NATIVE_ROOT ${CF_WGPU_NATIVE_DIR} }
+  } else {
+    if { ${WGPU_PINNED}
+      check {
+        fetch_resource.sh { fetch-url { ^{${CF_WGPU_URL} / ${CF_WGPU_ZIP}} } C{extern/wgpu_native} WGPU_NATIVE_ROOT }
+      }
+    } else {
+      error { CF_WEBGPU: no pinned wgpu-native release for this platform; set CF_WGPU_NATIVE_DIR to an unpacked wgpu-native release (include/webgpu/, lib/) }
+    }
+  }
+
+  check { wgpu_native.sh { ${WGPU_NATIVE_ROOT} ${WGPU_LIB_NAME} } }
+
+  set { WGPU_LIB_DIR ^{${WGPU_NATIVE_ROOT} /lib} }
+
+  set {
+    parent { CF_DEPS_CFLAGS }
+    ..${CF_DEPS_CFLAGS}
+    -DIMGUI_IMPL_WEBGPU_BACKEND_DAWN
+    -I ^{${WGPU_NATIVE_ROOT} /include}
+  }
+
+  set {
+    parent { CF_DEPS_LIBS }
+    ..${CF_DEPS_LIBS}
+    ${WGPU_NATIVE_LIB}
+    ^{-Wl,-rpath, ${WGPU_LIB_DIR}}
+  }
+
+  # Installed along with the framework so installed executables can load it.
+  set { parent { WGPU_NATIVE_LIB } ${WGPU_NATIVE_LIB} }
+}
+

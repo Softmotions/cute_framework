@@ -63,6 +63,37 @@ sudo apt-get install -y --no-install-recommends libvulkan-dev libx11-dev libxcur
 ```
 > **Note** On WSL2 you may also need `sudo apt install libpulse0`.
 
+#### Building the framework itself
+
+CF itself builds with [Autark](https://autark.dev) through the vendored `build.sh` -- no build tool to install beyond the usual Unix prerequisites (a C/C++ compiler, `ar`, `install` and `pkg-config`/`pkgconf`) and CMake is not needed. The Autark build is verified on Linux; macOS support is wired up, while Windows/MSVC, Emscripten, Android and iOS still build with CMake. All artifacts -- the `cute` library, the command line tools, the unit tests and every sample -- land in `./autark-cache`.
+
+```sh
+./build.sh -J8                      # incremental build of everything
+./build.sh -DBUILD_TYPE=Release     # release build
+./build.sh -DCF_FRAMEWORK_STATIC=0  # shared cute library instead of a static one
+./build.sh -DCF_USE_SYSTEM_SDL=1    # use an installed SDL3 instead of building it
+./build.sh -l                       # list the available options
+
+./autark-cache/tests                # run all unit tests
+./build.sh -DCF_RUN_TESTS=1         # build and run the unit tests
+./autark-cache/hello_triangle       # run a sample
+```
+
+SDL3 (unless `CF_USE_SYSTEM_SDL=1` uses an installed one), PhysicsFS, s2n-tls, Box2D and Box3D are downloaded and built automatically on the first build (pinned versions, see the `deps/*.autark` scripts). The CMake build stays in tree and keeps working unchanged for projects that consume CF through `add_subdirectory()`/`FetchContent`, and for the platforms the Autark build does not cover yet.
+
+Cross compilation uses a toolchain descriptor and one cache per target:
+
+```sh
+# Web (Emscripten): install the SDK once, then build the samples as .html pages
+sudo ./install-emsdk.sh
+./build.sh --toolchain=toolchains/emscripten.autark -H autark-cache/web
+
+# Android (NDK; ANDROID_NDK_HOME must be set), plus the demo APK on an emulator
+./build.sh --toolchain=toolchains/android-x86_64.autark -H autark-cache/android-x86_64
+./build.sh --toolchain=toolchains/android-arm64-v8a.autark -H autark-cache/android-arm64-v8a
+cd samples/android && ./gradlew assembleDebug
+```
+
 # Resources
 
 The [documentation website](https://randygaul.github.io/cute_framework/) is the go-to place for finding all the resources available. Here are some quick-links to get you started:
@@ -96,7 +127,16 @@ For bug fixes please create a GitHub pull request. Try to be careful to match CF
 
 The CF [samples](https://github.com/RandyGaul/cute_framework/tree/master/samples) are quite easy to extend. Simply copy + paste one of the other samples to get started, such as one of the simpler ones, perhaps [basic_sprite](https://github.com/RandyGaul/cute_framework/blob/master/samples/basic_sprite.cppb). or [basic_input.c](https://github.com/RandyGaul/cute_framework/blob/master/samples/basic_input.c).
 
-Open up CF's `samples` [CmakeLists.txt file](https://github.com/RandyGaul/cute_framework/blob/master/samples/CMakeLists.txt) to hook up the sample to the build system. Add your new sample here like so for the example "new_sample":
+Hook up the sample to both build systems. For Autark add a `call` to [samples/Autark](https://github.com/RandyGaul/cute_framework/blob/master/samples/Autark) -- `SAMPLE_C` for .c files, `SAMPLE_CXX` for .cpp files:
+
+```
+call { SAMPLE_CXX waves waves.cpp }
+call { SAMPLE_CXX shallow_water shallow_water.cpp }
+call { SAMPLE_C   noise noise.c }
+call { SAMPLE_C   new_sample new_sample.c }
+```
+
+For CMake add it to the [CmakeLists.txt file](https://github.com/RandyGaul/cute_framework/blob/master/samples/CMakeLists.txt) the same way:
 
 ```cmake
 ...
@@ -106,7 +146,7 @@ add_sample(noise noise.c)
 add_sample(new_sample new_sample.c)
 ```
 
-If your sample needs access to files on disk, such as assets like images or audio, create a folder in CF's samples folder. Name it "new_sample_data", where "new_sample" is the name of your new sample. Then add in a line to CF's [CmakeLists.txt file](https://github.com/RandyGaul/cute_framework/blob/master/samples/CMakeLists.txt) to copy over the assets to the build folder when building.
+If your sample needs access to files on disk, such as assets like images or audio, create a folder in CF's samples folder. Name it "new_sample_data", where "new_sample" is the name of your new sample. Then tell both builds to copy the assets next to the executables: `call { SAMPLE_DATA new_sample_data }` in [samples/Autark](https://github.com/RandyGaul/cute_framework/blob/master/samples/Autark), and an `add_custom_command(TARGET new_sample PRE_BUILD ...)` line in [CmakeLists.txt](https://github.com/RandyGaul/cute_framework/blob/master/samples/CMakeLists.txt).
 
 ```cmake
 	add_custom_command(TARGET spaceshooter PRE_BUILD COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/spaceshooter_data $<TARGET_FILE_DIR:spaceshooter>/spaceshooter_data)

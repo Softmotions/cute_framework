@@ -1,0 +1,129 @@
+# The cute library: the framework sources, vendored imgui/glad/yyjson and the
+# runtime shader compiler front-end, as one archive (or one shared library).
+
+if { ${CF_FRAMEWORK_STATIC}
+  set { CUTE_LIB C{lib/libcute.a} }
+} else {
+  if { defined { SYSTEM_DARWIN}
+    set { CF_SHLIB_NAME libcute.dylib }
+  } else {
+    set { CF_SHLIB_NAME libcute.so }
+  }
+  set { CUTE_LIB ^{C{lib} / ${CF_SHLIB_NAME}} }
+  # Recorded as the dependency name of every consumer (the app library in an APK,
+  # executables through rpath). macOS has no SONAME; it uses the install name.
+  set {
+    CF_SHARED_SONAME
+    if { !defined { SYSTEM_DARWIN}
+      ^{-Wl,-soname, ${CF_SHLIB_NAME}}
+    }
+  }
+}
+
+set {
+  CUTE_CXX_SOURCES
+  S{src/cute_app.cpp}
+  S{src/cute_binding.cpp}
+  S{src/cute_ckit.cpp}
+  S{src/cute_audio.cpp}
+  S{src/cute_clipboard.cpp}
+  S{src/cute_multithreading.cpp}
+  S{src/cute_file_system.cpp}
+  S{src/cute_input.cpp}
+  S{src/cute_time.cpp}
+  C{src/cute_version.cpp}
+  S{src/cute_json.cpp}
+  S{src/cute_base64.cpp}
+  S{src/cute_math.cpp}
+  S{src/cute_math3d.cpp}
+  S{src/cute_physics.cpp}
+  S{src/cute_draw.cpp}
+  S{src/cute_draw3d.cpp}
+  S{src/cute_image.cpp}
+  S{src/cute_video.cpp}
+  S{src/cute_model.cpp}
+  S{src/cute_graphics.cpp}
+  S{src/cute_graphics_sdlgpu.cpp}
+  S{src/cute_graphics_gles.cpp}
+  S{src/cute_graphics_glad.cpp}
+  S{src/cute_aseprite_cache.cpp}
+  S{src/cute_custom_sprite.cpp}
+  S{src/cute_https.cpp}
+  S{src/cute_crash.cpp}
+  S{src/cute_joypad.cpp}
+  S{src/cute_symbol.cpp}
+  S{src/cute_sprite.cpp}
+  S{src/cute_coroutine.cpp}
+  S{src/cute_networking.cpp}
+  S{src/cute_guid.cpp}
+  S{src/cute_alloc.cpp}
+  S{src/cute_result.cpp}
+  S{src/cute_noise.cpp}
+  S{src/cute_imgui.cpp}
+  S{tools/cute_shader.cpp}
+
+  S{libraries/imgui/imgui.cpp}
+  S{libraries/imgui/imgui_demo.cpp}
+  S{libraries/imgui/imgui_draw.cpp}
+  S{libraries/imgui/imgui_tables.cpp}
+  S{libraries/imgui/imgui_widgets.cpp}
+  S{libraries/imgui/backends/imgui_impl_sdl3.cpp}
+  S{libraries/imgui/dcimgui.cpp}
+  S{libraries/imgui/dcimgui_internal.cpp}
+  S{libraries/imgui/backends/imgui_impl_sdlgpu3.cpp}
+  S{libraries/imgui/backends/imgui_impl_opengl3.cpp}
+}
+
+set {
+  CUTE_C_SOURCES
+  S{src/internal/yyjson.c}
+  S{libraries/glad/glad.c}
+}
+
+# The optional WebGPU backend brings its own renderer and the ImGui wgpu backend.
+set { CUTE_WEBGPU_SOURCES }
+if { ${CF_WEBGPU}
+  set {
+    CUTE_WEBGPU_SOURCES
+    S{src/cute_graphics_webgpu.cpp}
+    S{libraries/imgui/backends/imgui_impl_wgpu.cpp}
+  }
+}
+
+set { CUTE_SOURCES ..${CUTE_CXX_SOURCES} ..${CUTE_WEBGPU_SOURCES} }
+
+cxx {
+  ${CUTE_SOURCES}
+  set { _ ${CXXFLAGS} ${CF_LIB_DEFINES} }
+  ${CXX}
+  consumes { C{include/cute_version.h} }
+  objects { CUTE_CXX_OBJS }
+}
+
+cc {
+  ${CUTE_C_SOURCES}
+  set { _ ${CFLAGS} ${CF_LIB_DEFINES} }
+  ${CC}
+  objects { CUTE_C_OBJS }
+}
+
+if { ${CF_FRAMEWORK_STATIC}
+  run {
+    exec { ${AR} rcs ${CUTE_LIB} ${CUTE_CXX_OBJS} ${CUTE_C_OBJS} }
+    consumes { ${CUTE_CXX_OBJS} ${CUTE_C_OBJS} }
+    produces { ${CUTE_LIB} }
+  }
+} else {
+  run {
+    exec { ${CXX} -shared -o ${CUTE_LIB} ${CUTE_CXX_OBJS} ${CUTE_C_OBJS} ${CUTE_BOX2D_LIB} ${CUTE_BOX3D_LIB} ..${CF_DEPS_LIBS} ${CF_SHARED_SONAME} ${LDFLAGS} }
+    consumes { ${CUTE_CXX_OBJS} ${CUTE_C_OBJS} ${CUTE_BOX2D_LIB} ${CUTE_BOX3D_LIB} }
+    produces { ${CUTE_LIB} }
+  }
+}
+
+set { parent { CUTE_LIB } ${CUTE_LIB} }
+
+if { eq { ${CF_FRAMEWORK_STATIC} 0 }
+  set { parent { CF_SHLIB_NAME } ${CF_SHLIB_NAME} }
+}
+

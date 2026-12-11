@@ -1,0 +1,73 @@
+// The demo app module.
+//
+// No externalNativeBuild here on purpose: libmain.so and libSDL3.so come from the
+// Autark cross build (autark-cache/android-<abi>/android-libs/<abi>/). The SDL3
+// Java activity, its resources and the wrapper code are taken from the SDL3
+// sources fetched by that same build, so they always match the SDL3 CF links.
+
+plugins {
+    id 'com.android.application'
+}
+
+def cacheDir = file("${rootDir}/../../autark-cache")
+def sdlProject = file("${cacheDir}/extern/sdl3/android-project")
+
+// JNI libraries come from the Autark cross build, never from Gradle. By default every
+// per-ABI cache is packaged (autark-cache/android-<abi>/android-libs); pass
+// -PandroidCache=android-<abi>-shared to package one specific build instead, which is
+// how the shared cute library variant is packaged (one build of an ABI at a time).
+def requestedCache = project.findProperty('androidCache')
+def jniLibsDirs
+if (requestedCache) {
+    def dir = new File(new File(cacheDir, requestedCache), 'android-libs')
+    if (!dir.isDirectory()) {
+        throw new GradleException("no JNI libraries in autark-cache/${requestedCache}/android-libs; run the Autark build into that cache first")
+    }
+    jniLibsDirs = [dir]
+} else {
+    jniLibsDirs = (cacheDir.listFiles() ?: [])
+        .findAll { it.isDirectory() && (it.name == 'android-libs' || (it.name.startsWith('android-') && !it.name.endsWith('-shared'))) }
+        .collect { new File(it, 'android-libs') }
+        .findAll { it.isDirectory() }
+}
+
+if (jniLibsDirs.isEmpty()) {
+    throw new GradleException("no prebuilt JNI libraries found; run the Autark Android build first, e.g. ./build.sh --toolchain=toolchains/android-x86_64.autark -H autark-cache/android-x86_64")
+}
+
+android {
+    namespace = "org.libsdl.app"
+    compileSdk = 36
+
+    defaultConfig {
+        applicationId = "org.libsdl.app"
+        minSdk = 24
+        targetSdk = 36
+        versionCode = 1
+        versionName = "1.0"
+    }
+
+    sourceSets.main {
+        java.srcDirs += ["${sdlProject}/app/src/main/java"]
+        res.srcDirs += ["${sdlProject}/app/src/main/res"]
+        jniLibs.srcDirs = jniLibsDirs
+        manifest.srcFile "src/main/AndroidManifest.xml"
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+
+    lint {
+        abortOnError = false
+    }
+}
+
+tasks.register("listJniLibs") {
+    doLast {
+        jniLibsDirs.each { println "jniLibs: ${it}" }
+    }
+}
+

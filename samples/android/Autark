@@ -1,0 +1,52 @@
+# Android demo app.
+#
+# This directory is also the Gradle project that packages the APK. Autark builds
+# libmain.so for the active ABI and stages it next to libSDL3.so under
+# <cache>/android-libs/<abi>/, where app/build.gradle picks up the prebuilt JNI
+# libraries (there is no externalNativeBuild step: Autark is the native build).
+#
+#   ./build.sh --toolchain=toolchains/android-x86_64 -H autark-cache/android-x86_64
+#   cd samples/android && ./gradlew assembleDebug
+#   adb install -r app/build/outputs/apk/debug/app-debug.apk
+
+set { ANDROID_LIBS_DIR ^{${AUTARK_CACHE_DIR} /android-libs} }
+set { ANDROID_ABI_DIR  ^{${ANDROID_LIBS_DIR} / ${TOOLCHAIN_ABI}} }
+set { ANDROID_MAIN_SO  ^{${ANDROID_ABI_DIR} /libmain.so} }
+set { ANDROID_SDL_SO   ^{${ANDROID_ABI_DIR} /libSDL3.so} }
+
+# CF_MAIN makes cute.h pull in <SDL3/SDL_main.h>, which on Android renames main()
+# to SDL_main() and exports it -- the entry point SDL's Java activity looks up in
+# libmain.so. An Android app built against CF needs this in its main source file.
+cc {
+  demo.c
+  set { _ ${CFLAGS} -DCF_MAIN }
+  ${CC}
+  objects { DEMO_OBJS }
+}
+
+run {
+  exec { ${CXX} -shared -o ${ANDROID_MAIN_SO} ${DEMO_OBJS} ${CF_APP_LIBS} }
+  consumes { ${DEMO_OBJS} }
+  produces { ${ANDROID_MAIN_SO} }
+}
+
+# SDL's Java activity loads libSDL3.so before the app library, so it ships too.
+run {
+  exec { cp -f ${SDL3_LIB} ${ANDROID_SDL_SO} }
+  consumes { ${SDL3_LIB} }
+  produces { ${ANDROID_SDL_SO} }
+}
+
+# With a shared cute library the APK has to ship it as well: libmain.so records it
+# as a DT_NEEDED dependency (its SONAME), and the app's native library directory is
+# where Android resolves that from.
+if { eq { ${CF_FRAMEWORK_STATIC} 0 }
+  set { ANDROID_CUTE_SO ^{${ANDROID_ABI_DIR} / ${CF_SHLIB_NAME}} }
+
+  run {
+    exec { cp -f ${CUTE_LIB} ${ANDROID_CUTE_SO} }
+    consumes { ${CUTE_LIB} }
+    produces { ${ANDROID_CUTE_SO} }
+  }
+}
+
