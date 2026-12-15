@@ -1265,10 +1265,20 @@ void cf_sdlgpu_texture_update_mip(CF_Texture texture_handle, void* data, int siz
 	if (!g_ctx.cmd) SDL_SubmitGPUCommandBuffer(cmd);
 }
 
+// A region past the texture is undefined behavior in SDL_GPU's copy/upload commands and wedges
+// the Vulkan device; skip it like the WebGPU backend does.
+static bool s_region_inside(const char* fn, CF_TextureInternal* t, int x, int y, int w, int h)
+{
+	if (t && x >= 0 && y >= 0 && w > 0 && h > 0 && w <= t->w - x && h <= t->h - y) return true;
+	fprintf(stderr, "%s: region (%d, %d) %dx%d is outside the %dx%d texture; skipped.\n", fn, x, y, w, h, t ? t->w : 0, t ? t->h : 0);
+	return false;
+}
+
 void cf_sdlgpu_texture_update_region(CF_Texture texture_handle, int x, int y, int w, int h, void* pixels)
 {
-	s_end_active_pass();
 	CF_TextureInternal* tex = (CF_TextureInternal*)texture_handle.id;
+	if (!s_region_inside("cf_texture_update_region", tex, x, y, w, h)) return;
+	s_end_active_pass();
 	int size = w * h * (int)SDL_GPUTextureFormatTexelBlockSize(tex->format);
 
 	// Region updates always use a throwaway transfer buffer -- the texture's cached one (if
@@ -1304,9 +1314,11 @@ void cf_sdlgpu_texture_update_region(CF_Texture texture_handle, int x, int y, in
 
 void cf_sdlgpu_texture_copy_region(CF_Texture dst_handle, int dst_x, int dst_y, CF_Texture src_handle, int src_x, int src_y, int w, int h)
 {
-	s_end_active_pass();
 	CF_TextureInternal* dst_tex = (CF_TextureInternal*)dst_handle.id;
 	CF_TextureInternal* src_tex = (CF_TextureInternal*)src_handle.id;
+	if (!s_region_inside("cf_texture_copy_region (source)", src_tex, src_x, src_y, w, h)) return;
+	if (!s_region_inside("cf_texture_copy_region (destination)", dst_tex, dst_x, dst_y, w, h)) return;
+	s_end_active_pass();
 
 	SDL_GPUCommandBuffer* cmd = g_ctx.cmd ? g_ctx.cmd : SDL_AcquireGPUCommandBuffer(g_ctx.device);
 	SDL_GPUCopyPass* pass = SDL_BeginGPUCopyPass(cmd);
