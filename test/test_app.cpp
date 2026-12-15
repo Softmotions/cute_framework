@@ -115,6 +115,43 @@ struct OwnedAppGuard
 	~OwnedAppGuard() { cf_destroy_app(); }
 };
 
+// Replay window events without a GPU. A stale minimized flag prevents drawing after restore.
+TEST_CASE(test_app_window_restore)
+{
+	int options = CF_APP_OPTIONS_NO_GFX_BIT | CF_APP_OPTIONS_NO_AUDIO_BIT;
+	REQUIRE(!cf_is_error(cf_make_app(NULL, 0, 0, 0, 0, 0, options, NULL)));
+	OwnedAppGuard guard;
+	auto update = [](SDL_EventType type) {
+		SDL_Event event = {};
+		event.type = type;
+		cf_app_push_event(&event);
+		cf_app_update(NULL);
+	};
+
+	update(SDL_EVENT_WINDOW_MINIMIZED);
+	REQUIRE(cf_app_was_minimized());
+	cf_app_update(NULL);
+	REQUIRE(cf_app_minimized());
+	update(SDL_EVENT_WINDOW_RESTORED);
+	REQUIRE(cf_app_was_restored());
+	REQUIRE(!cf_app_minimized());
+	cf_app_update(NULL);
+	REQUIRE(!cf_app_was_restored());
+	REQUIRE(!cf_app_minimized());
+
+	update(SDL_EVENT_WINDOW_MAXIMIZED);
+	REQUIRE(cf_app_maximized());
+	update(SDL_EVENT_WINDOW_MINIMIZED);
+	REQUIRE(cf_app_was_minimized());
+	REQUIRE(!cf_app_maximized());
+	update(SDL_EVENT_WINDOW_MAXIMIZED);
+	REQUIRE(cf_app_was_maximized());
+	REQUIRE(!cf_app_minimized());
+	update(SDL_EVENT_WINDOW_RESTORED);
+	REQUIRE(!cf_app_maximized());
+	return true;
+}
+
 TEST_CASE(test_app_set_canvas_size_is_one_shot)
 {
 	REQUIRE(!cf_is_error(cf_make_app(NULL, 0, 0, 0, 200, 100, CF_APP_OPTIONS_HIDDEN_BIT | CF_APP_OPTIONS_NO_AUDIO_BIT, NULL)));
@@ -347,6 +384,7 @@ TEST_SUITE(test_app)
 	RUN_TEST_CASE(test_app_destroy_safety);
 	RUN_TEST_CASE(test_app_power_state_mapping);
 	RUN_TEST_CASE(test_app_no_gfx_state_defaults);
+	RUN_TEST_CASE(test_app_window_restore);
 	RUN_TEST_CASE(test_display_count_matches_list);
 	RUN_TEST_CASE(test_display_invalid_id_is_safe);
 	RUN_TEST_CASE(test_display_count_after_app_destroyed);

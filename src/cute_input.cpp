@@ -595,13 +595,17 @@ void cf_pump_input_msgs()
 
 		case SDL_EVENT_WINDOW_MINIMIZED:
 			app->window_state.minimized = true;
+			app->window_state.maximized = false;
 			break;
 
 		case SDL_EVENT_WINDOW_MAXIMIZED:
+			app->window_state.minimized = false;
 			app->window_state.maximized = true;
 			break;
 
 		case SDL_EVENT_WINDOW_RESTORED:
+			app->window_state.minimized = false;
+			app->window_state.maximized = false;
 			app->window_state.restored = true;
 			break;
 

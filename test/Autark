@@ -116,7 +116,7 @@ cxx {
 
 run {
   exec { ${CXX} -o ${TESTS_BIN} ${TESTS_C_OBJS} ${TESTS_CXX_OBJS} ${CF_APP_LIBS} }
-  consumes { ${TESTS_C_OBJS} ${TESTS_CXX_OBJS} }
+  consumes { ${TESTS_C_OBJS} ${TESTS_CXX_OBJS} ${CUTE_LIB} }
   produces { ${TESTS_BIN} }
 }
 
