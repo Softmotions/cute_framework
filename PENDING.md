@@ -1,5 +1,8 @@
 # Still open (outside this task)
 
+- Clang 19 reports eight `-Wnull-conversion` warnings in `test/test_app.cpp` and
+  `test/test_markups.cpp` where `make_app` receives `NULL` for an integer argument.
+
 - The web WebGPU smoke *page* is built (`autark-cache/web-gpu/web_smoke.html`), but its runner
   `tools/web_smoke.py` (headless Chrome, one pass with WebGPU and one with WebGPU disabled to
   check the WebGL 2 fallback) is not wired into Autark, and no browser is installed on the build

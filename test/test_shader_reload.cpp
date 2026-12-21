@@ -7,6 +7,7 @@
 
 // Reload coverage for the two-file cf_make_shader path. Draw and compute shaders could already
 // reload; the low-level path -- the only one a custom 3d vertex stage can use -- could not.
+// Also reject incomplete bytecode pairs and retry with both stages present on Vulkan.
 
 #include "test_harness.h"
 #include "test_app_shared.h"
@@ -129,8 +130,32 @@ TEST_CASE(test_make_shader_missing_file_is_not_fatal)
 	return true;
 }
 
+TEST_CASE(test_draw_shader_incomplete_bytecode)
+{
+	if (!test_make_app(W, H)) return true;
+	if (cf_query_backend() == CF_BACKEND_TYPE_VULKAN) {
+		CF_ShaderBytecode fs = cf_compile_shader_to_bytecode(
+			"layout(location = 0) out vec4 result; void main() { result = vec4(1); }", CF_SHADER_STAGE_FRAGMENT);
+		REQUIRE(fs.content);
+		CF_DrawShaderBytecode pair = {};
+		pair.blit_shader = fs;
+		REQUIRE(!cf_make_draw_shader_from_bytecode(pair).id);
+		pair.draw_shader = fs;
+		pair.blit_shader = {};
+		REQUIRE(!cf_make_draw_shader_from_bytecode(pair).id);
+		pair.blit_shader = fs;
+		CF_Shader shader = cf_make_draw_shader_from_bytecode(pair);
+		cf_free_shader_bytecode(fs);
+		REQUIRE(shader.id);
+		cf_destroy_shader(shader);
+	}
+	test_destroy_app();
+	return true;
+}
+
 TEST_SUITE(test_shader_reload)
 {
 	RUN_TEST_CASE(test_two_file_shader_reload);
 	RUN_TEST_CASE(test_make_shader_missing_file_is_not_fatal);
+	RUN_TEST_CASE(test_draw_shader_incomplete_bytecode);
 }

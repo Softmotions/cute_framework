@@ -762,6 +762,7 @@ static inline SDL_GPUShader* s_load_shader_bytecode(CF_ShaderInternal* shader_in
 	SDL_GPUShader* sdl_shader = NULL;
 	SDL_GPUShaderFormat formats = SDL_GetGPUShaderFormats(g_ctx.device);
 	if (formats & SDL_GPU_SHADERFORMAT_SPIRV) {
+		if (!shaderCreateInfo.code || !shaderCreateInfo.code_size) return NULL;
 		sdl_shader = (SDL_GPUShader*)SDL_CreateGPUShader(g_ctx.device, &shaderCreateInfo);
 	}
 #ifdef _WIN32
@@ -796,7 +797,6 @@ static inline SDL_GPUShader* s_load_shader_bytecode(CF_ShaderInternal* shader_in
 	if (!sdl_shader) {
 		fprintf(stderr, "Failed to create GPU shader: %s\n", SDL_GetError());
 	}
-	CF_ASSERT(sdl_shader);
 	return sdl_shader;
 }
 
@@ -1363,9 +1363,15 @@ CF_Shader cf_sdlgpu_make_shader_from_bytecode(CF_ShaderBytecode vertex_bytecode,
 	CF_MEMSET(shader_internal, 0, sizeof(*shader_internal));
 
 	shader_internal->vs = s_load_shader_bytecode(shader_internal, vertex_bytecode, CF_SHADER_STAGE_VERTEX);
-	shader_internal->fs = s_load_shader_bytecode(shader_internal, fragment_bytecode, CF_SHADER_STAGE_FRAGMENT);
-	CF_ASSERT(shader_internal->vs);
-	CF_ASSERT(shader_internal->fs);
+	if (shader_internal->vs) {
+		shader_internal->fs = s_load_shader_bytecode(shader_internal, fragment_bytecode, CF_SHADER_STAGE_FRAGMENT);
+	}
+	if (!shader_internal->fs) {
+		if (shader_internal->vs) SDL_ReleaseGPUShader(g_ctx.device, shader_internal->vs);
+		shader_internal->~CF_ShaderInternal();
+		CF_FREE(shader_internal);
+		return { 0 };
+	}
 
 	CF_Shader result;
 	result.id = { (uint64_t)shader_internal };

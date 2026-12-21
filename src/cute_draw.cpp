@@ -5583,7 +5583,12 @@ CF_Shader cf_make_draw_shader_from_bytecode(CF_DrawShaderBytecode bytecode)
 {
 	// Also make an attached blit shader to apply when drawing canvases.
 	CF_Shader blit_shd = cf_make_draw_blit_shader_from_bytecode_internal(bytecode.blit_shader);
+	if (!blit_shd.id) return { 0 };
 	CF_Shader draw_shd = cf_make_draw_shader_from_bytecode_internal(bytecode.draw_shader);
+	if (!draw_shd.id) {
+		cf_destroy_shader_internal(blit_shd);
+		return { 0 };
+	}
 	s_draw->draw_shd_to_blit_shd.add(draw_shd.id, blit_shd.id);
 	return draw_shd;
 }
