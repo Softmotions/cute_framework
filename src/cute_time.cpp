@@ -100,7 +100,7 @@ static void s_precise_sleep(double seconds)
 	static int64_t count = 1;
 
 	// Sleep for 1ms while there's some level of certainty it won't overshoot.
-	// Then break from this loop and perform a spin-lock for the remaining time.
+	// Let SDL handle the sub-millisecond remainder.
 	while (seconds > estimate) {
 		uint64_t start = cf_get_ticks();
 		cf_sleep(1);
@@ -130,16 +130,7 @@ static void s_precise_sleep(double seconds)
 		return;
 	}
 
-	// Spin lock.
-	uint64_t start = cf_get_ticks();
-	while (1) {
-		uint64_t now = cf_get_ticks();
-		uint64_t elapsed = now - start;
-		double elapsed_seconds = elapsed * inv_freq;
-		if (elapsed_seconds > seconds) {
-			break;
-		}
-	}
+	SDL_DelayPrecise((Uint64)(seconds * SDL_NS_PER_SECOND));
 }
 
 static void s_fps_limit()
