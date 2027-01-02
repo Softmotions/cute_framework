@@ -1,5 +1,12 @@
 # Still open (outside this task)
 
+- With Clang 19 and `CF_ENABLE_UBSAN=1`, `test_draw_tiled` reports misaligned
+  `atlas_cache_internal_texture_t` accesses in `libraries/cute/cute_atlas_cache.h`
+  during `test_draw_text_curves`. Reproduced on 243639c7.
+- UBSan also reports null member access in `CF_OFFSET_OF` (`include/cute_defines.h`)
+  when computing vertex offsets in `s_blit` and `test_uniform_array_vertex_stage`
+  on 243639c7.
+
 - Clang 19 reports eight `-Wnull-conversion` warnings in `test/test_app.cpp` and
   `test/test_markups.cpp` where `make_app` receives `NULL` for an integer argument.
 

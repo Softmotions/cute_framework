@@ -6102,7 +6102,7 @@ static void s_process_command(CF_Canvas canvas, CF_Command* cmd, CF_Command* nex
 			same = false;
 		} else if (next->u.name != cmd->u.name) {
 			same = false;
-		} else if (CF_MEMCMP(next->u.data, cmd->u.data, next->u.size)) {
+		} else if (next->u.size > 0 && CF_MEMCMP(next->u.data, cmd->u.data, next->u.size)) {
 			same = false;
 		} else if (!(
 			next->alpha_discard == cmd->alpha_discard &&

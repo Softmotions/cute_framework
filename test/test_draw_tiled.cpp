@@ -825,6 +825,7 @@ TEST_CASE(test_draw_render_layers_partial)
 // -------------------------------------------------------------------------------------------------
 // Per-layer queues change how commands are recorded, not how they are submitted: identical
 // state across a layer boundary still batches, so eight layers of plain quads are one draw.
+// UBSan catches a memcmp on the null uniform pointers when these commands merge.
 
 #define BATCH_LAYERS 8
 
@@ -842,6 +843,8 @@ TEST_CASE(test_draw_layers_cross_layer_batch)
 		cf_draw_push_color(cf_make_color_rgba_f(1, (float)i / BATCH_LAYERS, 0, 1));
 		float x0 = -120.0f + 30.0f * i;
 		cf_draw_quad_fill(cf_make_aabb(cf_v2(x0, -40), cf_v2(x0 + 25, 40)), 0);
+		const CF_DrawUniform& u = s_draw->current_cmd().u;
+		REQUIRE(u.size == 0 && !u.data);
 		cf_draw_pop_color();
 		cf_draw_pop_layer();
 	}
