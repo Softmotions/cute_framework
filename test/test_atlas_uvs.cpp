@@ -154,6 +154,9 @@ TEST_CASE(test_atlas_uvs_exclude_border_ring)
 	// Once packed into a page, the rect must still be exactly the image: a whole number of
 	// texels wide and tall, landing on texel edges, with the ring between it and the page.
 	atlas_cache_defrag(&h.cache);
+	// A one-image page must keep its texture aligned even with a single int slot.
+	REQUIRE(h.cache.atlases);
+	REQUIRE((uintptr_t)h.cache.atlases->textures.items % alignof(atlas_cache_internal_texture_t) == 0);
 	atlas_cache_entry_t atlased = s_uv_submit(&h, 100, 0, 0, 1, 1);
 	float x0 = atlased.minx * UV_ATLAS_W;
 	float y0 = atlased.maxy * UV_ATLAS_H;

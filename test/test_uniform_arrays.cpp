@@ -127,6 +127,7 @@ TEST_CASE(test_uniform_array_vertex_stage)
 
 	// A quad on the left half bound to bone 1, right half bone 2, hard weights.
 	struct Vertex { float x, y, j[2], w[2]; };
+	static_assert(CF_OFFSET_OF(Vertex, w) == 4 * sizeof(float));
 	Vertex verts[12] = {
 		{ -1, -1, { 1, 1 }, { 1, 0 } }, { 0, -1, { 1, 1 }, { 1, 0 } }, { 0, 1, { 1, 1 }, { 1, 0 } },
 		{ -1, -1, { 1, 1 }, { 1, 0 } }, { 0, 1, { 1, 1 }, { 1, 0 } }, { -1, 1, { 1, 1 }, { 1, 0 } },

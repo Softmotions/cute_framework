@@ -664,6 +664,18 @@ static unsigned atlas_cache_map_hash(ATLAS_CACHE_U64 key)
 	return (unsigned)key;
 }
 
+static void atlas_cache_map_alloc_items(atlas_cache_map_t* map, int capacity)
+{
+	map->item_capacity = capacity;
+	map->keys = (ATLAS_CACHE_U64*)ATLAS_CACHE_MALLOC(
+		capacity * (sizeof(*map->keys) + map->item_size + sizeof(*map->item_slots)), map->mem_ctx);
+	ATLAS_CACHE_ASSERT(map->keys);
+
+	// Put the int slots last so a single slot cannot misalign the 64-bit items.
+	map->items = map->keys + capacity;
+	map->item_slots = (int*)((char*)map->items + (size_t)capacity * map->item_size);
+}
+
 static void atlas_cache_map_init(atlas_cache_map_t* map, int item_size, int initial_capacity, void* mem_ctx)
 {
 	initial_capacity = (int)atlas_cache_map_pow2ceil(initial_capacity >= 0 ? (unsigned)initial_capacity : 32U);
@@ -675,11 +687,7 @@ static void atlas_cache_map_init(atlas_cache_map_t* map, int item_size, int init
 	map->slots = (atlas_cache_map_slot_t*)ATLAS_CACHE_MALLOC(slots_size, mem_ctx);
 	ATLAS_CACHE_ASSERT(map->slots);
 	ATLAS_CACHE_MEMSET(map->slots, 0, slots_size);
-	map->item_capacity = (int)atlas_cache_map_pow2ceil((unsigned)initial_capacity);
-	map->keys = (ATLAS_CACHE_U64*)ATLAS_CACHE_MALLOC(map->item_capacity * (sizeof(*map->keys) + sizeof(*map->item_slots) + map->item_size), mem_ctx);
-	ATLAS_CACHE_ASSERT(map->keys);
-	map->item_slots = (int*)(map->keys + map->item_capacity);
-	map->items = (void*)(map->item_slots + map->item_capacity);
+	atlas_cache_map_alloc_items(map, initial_capacity);
 }
 
 
@@ -743,22 +751,12 @@ static void atlas_cache_map_expand_slots(atlas_cache_map_t* map)
 
 static void atlas_cache_map_expand_items(atlas_cache_map_t* map)
 {
-	map->item_capacity *= 2;
-	ATLAS_CACHE_U64* new_keys = (ATLAS_CACHE_U64*)ATLAS_CACHE_MALLOC(
-		map->item_capacity * (sizeof(*map->keys) + sizeof(*map->item_slots) + map->item_size), map->mem_ctx);
-	ATLAS_CACHE_ASSERT(new_keys);
-
-	int* new_item_slots = (int*)(new_keys + map->item_capacity);
-	void* new_items = (void*)(new_item_slots + map->item_capacity);
-
-	ATLAS_CACHE_MEMCPY(new_keys, map->keys, map->count * sizeof(*map->keys));
-	ATLAS_CACHE_MEMCPY(new_item_slots, map->item_slots, map->count * sizeof(*map->item_slots));
-	ATLAS_CACHE_MEMCPY(new_items, map->items, (size_t)map->count * map->item_size);
-
-	ATLAS_CACHE_FREE(map->keys, map->mem_ctx);
-	map->keys = new_keys;
-	map->item_slots = new_item_slots;
-	map->items = new_items;
+	atlas_cache_map_t old = *map;
+	atlas_cache_map_alloc_items(map, old.item_capacity * 2);
+	ATLAS_CACHE_MEMCPY(map->keys, old.keys, map->count * sizeof(*map->keys));
+	ATLAS_CACHE_MEMCPY(map->items, old.items, (size_t)map->count * map->item_size);
+	ATLAS_CACHE_MEMCPY(map->item_slots, old.item_slots, map->count * sizeof(*map->item_slots));
+	ATLAS_CACHE_FREE(old.keys, map->mem_ctx);
 }
 
 static void* atlas_cache_map_insert(atlas_cache_map_t* map, ATLAS_CACHE_U64 key, void const* item)
